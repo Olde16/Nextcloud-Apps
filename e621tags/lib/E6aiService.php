@@ -10,7 +10,7 @@ use RuntimeException;
 
 class E6aiService
 {
-    private const BASE_URL = 'https://e6ai.net';
+    private const BASE_URL = 'https://floofgens.net/';
     private const USER_AGENT = 'Nextcloud-e621Tags/0.1.0';
 
     public function __construct(
