@@ -110,9 +110,48 @@ namespace {
     check($limiter->backoffs === [['e621', 2]] && $limiter->calls === 2, 'Retry-After reaches the limiter');
     check($http->requests[0][1]['http_errors'] === false && $http->requests[0][1]['allow_redirects'] === false, 'HTTP errors handled and redirects disabled');
 
-    $http->responses = [new FakeResponse(200, ['post' => $post])];
-    $client->getPost('e6ai', 123, 'user', 'token');
-    check(end($http->requests)[0] === 'https://floofgens.net/posts/123.json', 'e6AI uses the canonical URL');
+    check($http->requests[0][0] === 'https://e621.net/posts/123.json', 'e621 still uses its single-post endpoint');
+
+    $floofgensPost = [
+        'id' => 123,
+        'change_seq' => 42,
+        'updated_at' => '2026-12-01T10:00:00Z',
+        'rating' => 's',
+        'tags' => ['director' => ['sample_director'], 'franchise' => ['sample_series']],
+    ];
+
+    $http->responses = [
+        new FakeResponse(503, [], '2'),
+        new FakeResponse(200, ['posts' => [$floofgensPost]]),
+    ];
+    check($client->getPost('e6ai', 123, 'user', 'token') === $floofgensPost, 'Floofgens wrapped search response and retry');
+    check(end($limiter->backoffs) === ['e6ai', 2], 'Floofgens 503 triggers existing backoff');
+
+    [$url, $options] = end($http->requests);
+    check($url === 'https://floofgens.net/posts.json', 'Floofgens uses documented GET endpoint');
+    check($options['query'] === ['tags' => 'id:123 status:any', 'limit' => 1], 'Floofgens requests only the exact post');
+    check($options['auth'] === ['user', 'token'] && !isset($options['query']['api_key']), 'Floofgens credentials use Basic Auth');
+
+    $http->responses = [new FakeResponse(200, [$floofgensPost])];
+    check($client->getPost('e6ai', 123, 'user', 'token') === $floofgensPost, 'Floofgens bare list response');
+
+    foreach ([
+        'empty search result' => ['posts' => []],
+        'wrong post ID' => ['posts' => [['id' => 124, 'tags' => []]]],
+        'multiple posts' => ['posts' => [$floofgensPost, $floofgensPost]],
+        'missing tags' => ['posts' => [['id' => 123]]],
+    ] as $name => $response) {
+        $http->responses = [new FakeResponse(200, $response)];
+
+        try {
+            $client->getPost('e6ai', 123, 'user', 'token');
+        } catch (RuntimeException) {
+            check(true, 'Floofgens rejects ' . $name);
+            continue;
+        }
+
+        check(false, 'Floofgens rejects ' . $name);
+    }
 
     foreach ([
         'wrong post ID' => new FakeResponse(200, ['post' => ['id' => 124, 'tags' => []]]),

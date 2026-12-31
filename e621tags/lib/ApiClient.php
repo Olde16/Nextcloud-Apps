@@ -29,18 +29,24 @@ class ApiClient
         string $username,
         string $token,
     ): array {
-        $baseUrl = match ($source) {
-            'e621' => 'https://e621.net',
-            'e6ai' => 'https://floofgens.net',
+        // Keep the historic "e6ai" source ID for existing cached posts and jobs.
+        $url = match ($source) {
+            'e621' => 'https://e621.net/posts/' . $postId . '.json',
+            'e6ai' => 'https://floofgens.net/posts.json',
             default => throw new RuntimeException('Unsupported API source.'),
         };
+
+        $label = $source === 'e6ai' ? 'Floofgens' : 'e621';
+        $query = $source === 'e6ai'
+            ? ['tags' => 'id:' . $postId . ' status:any', 'limit' => 1]
+            : [];
 
         if ($postId <= 0) {
             throw new RuntimeException('Invalid post ID.');
         }
 
         if ($username === '' || $token === '') {
-            throw new RuntimeException($source . ' credentials are not configured.');
+            throw new RuntimeException($label . ' credentials are not configured.');
         }
 
         $client = $this->clientService->newClient();
@@ -50,9 +56,10 @@ class ApiClient
 
             try {
                 $response = $client->get(
-                    $baseUrl . '/posts/' . $postId . '.json',
+                    $url,
                     [
                         'auth' => [$username, $token],
+                        'query' => $query,
                         'headers' => [
                             'Accept' => 'application/json',
                             'User-Agent' => self::USER_AGENT,
@@ -68,7 +75,7 @@ class ApiClient
             } catch (\Exception $e) {
                 // Transport exceptions can include request or response details.
                 throw new RuntimeException(
-                    $source . ' request failed (' . get_class($e) . ').'
+                    $label . ' request failed (' . get_class($e) . ').'
                 );
             }
 
@@ -82,7 +89,7 @@ class ApiClient
 
                 if ($attempt < self::MAX_ATTEMPTS) {
                     $this->logger->warning(
-                        'e621Tags: ' . $source . ' returned HTTP ' . $status .
+                        'e621Tags: ' . $label . ' returned HTTP ' . $status .
                         ' for post ' . $postId . ', retrying'
                     );
                     continue;
@@ -90,11 +97,19 @@ class ApiClient
             }
 
             if ($status !== 200) {
-                throw new RuntimeException($source . ' returned HTTP ' . $status . '.');
+                $message = $label . ' returned HTTP ' . $status . '.';
+
+                if ($source === 'e6ai' && in_array($status, [401, 403], true)) {
+                    $message .= ' Check the Floofgens account and API key.';
+                }
+
+                throw new RuntimeException($message);
             }
 
             $data = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-            $post = $data['post'] ?? null;
+            $post = $source === 'e6ai'
+                ? $this->getFloofgensPost($data)
+                : ($data['post'] ?? null);
 
             if (
                 !is_array($post) ||
@@ -103,7 +118,7 @@ class ApiClient
                 (!is_int($post['id'] ?? null) && !is_string($post['id'] ?? null)) ||
                 (string)$post['id'] !== (string)$postId
             ) {
-                throw new RuntimeException($source . ' returned invalid or mismatched post data.');
+                throw new RuntimeException($label . ' returned invalid or mismatched post data.');
             }
 
             $this->rateLimiter->success($source);
@@ -111,7 +126,26 @@ class ApiClient
             return $post;
         }
 
-        throw new RuntimeException($source . ' request failed after retries.');
+        throw new RuntimeException($label . ' request failed after retries.');
+    }
+
+    /**
+     * Floofgens' documented search returns posts; accept either a bare list
+     * or the legacy Booru "posts" envelope. An exact-ID search must return one.
+     */
+    private function getFloofgensPost(mixed $data): ?array
+    {
+        if (!is_array($data)) {
+            return null;
+        }
+
+        $posts = $data['posts'] ?? $data;
+
+        if (!is_array($posts) || !array_is_list($posts) || count($posts) !== 1) {
+            return null;
+        }
+
+        return is_array($posts[0]) ? $posts[0] : null;
     }
 
     private function getRetryAfterSeconds(string $header): ?int
