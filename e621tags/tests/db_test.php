@@ -162,6 +162,8 @@ $post = [
     ],
 ];
 
+$exitCode = 0;
+
 try {
     echo "Saving test record...\n";
 
@@ -248,7 +250,7 @@ try {
     echo "\nDatabase test: FAILED\n";
     echo $e->getMessage() . "\n";
 
-    exit(1);
+    $exitCode = 1;
 } finally {
     echo "\nCleaning up test data...\n";
 
@@ -261,3 +263,5 @@ try {
 
     echo "Test data removed.\n";
 }
+
+exit($exitCode);

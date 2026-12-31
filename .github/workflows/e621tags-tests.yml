@@ -1,0 +1,38 @@
+name: Test e621Tags
+
+on:
+  pull_request:
+    paths:
+      - 'e621tags/**'
+      - '.github/workflows/e621tags-tests.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'e621tags/**'
+      - '.github/workflows/e621tags-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check PHP syntax
+        run: |
+          php --version
+          find e621tags -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Check JavaScript syntax
+        run: node --check e621tags/js/admin.js
+
+      - name: Run standalone tests
+        working-directory: e621tags
+        run: |
+          php tests/run.php filename_parser_test.php source_paths_test.php e621_tag_parser_test.php e6ai_tag_parser_test.php api_rate_limiter_test.php api_client_test.php api_update_job_test.php post_tag_job_test.php queue_test.php file_tag_update_test.php file_tag_service_test.php settings_controller_test.php

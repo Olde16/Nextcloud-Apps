@@ -48,6 +48,8 @@ foreach ($keys as $key) {
     $original[$key] = $config->getAppValue($appId, $key, null);
 }
 
+$exitCode = 0;
+
 try {
     $values = [
         'e621_username' => 'test-e621-user',
@@ -157,7 +159,7 @@ try {
 } catch (Throwable $e) {
     echo "[FAIL] Config test\n";
     echo '       ' . $e->getMessage() . "\n";
-    exit(1);
+    $exitCode = 1;
 } finally {
     foreach ($original as $key => $value) {
         if ($value === null) {
@@ -167,3 +169,5 @@ try {
         }
     }
 }
+
+exit($exitCode);

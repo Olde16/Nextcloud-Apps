@@ -11,7 +11,9 @@ class FilenameParser
         $name = pathinfo($filename, PATHINFO_FILENAME);
 
         if (preg_match('/(?:^|[^0-9])([0-9]{1,12})(?=[^0-9]|$)/', $name, $matches)) {
-            return (int)$matches[1];
+            $postId = (int)$matches[1];
+
+            return $postId > 0 ? $postId : null;
         }
 
         return null;

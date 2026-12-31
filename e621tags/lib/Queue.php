@@ -18,51 +18,29 @@ class Queue
 
     public function addE621(int $fileId): void
     {
-        if (!$this->config->isE621Enabled()) {
-            $this->logger->debug(
-                'e621Tags: skipped E621 job for file ' . $fileId . ', API disabled'
-            );
-
-            return;
-        }
-
-        $this->jobList->add(
-            E621TagJob::class,
-            [
-                'fileId' => $fileId,
-            ]
-        );
-
-        $this->logger->info(
-            'e621Tags: queued E621 job for file ' . $fileId
-        );
+        $this->addPostJob($fileId, E621TagJob::class, $this->config->isE621Enabled());
     }
 
     public function addE6ai(int $fileId): void
     {
-        if (!$this->config->isE6aiEnabled()) {
-            $this->logger->debug(
-                'e621Tags: skipped e6AI job for file ' . $fileId . ', API disabled'
-            );
+        $this->addPostJob($fileId, E6aiTagJob::class, $this->config->isE6aiEnabled());
+    }
 
+    private function addPostJob(int $fileId, string $jobClass, bool $enabled): void
+    {
+        if (!$enabled || $fileId <= 0) {
             return;
         }
 
-        $this->jobList->add(
-            E6aiTagJob::class,
-            [
-                'fileId' => $fileId,
-            ]
-        );
+        $this->jobList->add($jobClass, ['fileId' => $fileId]);
 
-        $this->logger->info(
-            'e621Tags: queued e6AI job for file ' . $fileId
-        );
+        $this->logger->info('e621Tags: queued ' . $jobClass . ' for file ' . $fileId);
     }
 
     public function addFileTagUpdate(
         int $postRecordId,
         int $fileId,
+        array $obsoleteTags = [],
     ): void {
         if ($postRecordId <= 0 || $fileId <= 0) {
             $this->logger->debug(
@@ -77,6 +55,7 @@ class Queue
             [
                 'postRecordId' => $postRecordId,
                 'fileId' => $fileId,
+                'obsoleteTags' => $obsoleteTags,
             ]
         );
 

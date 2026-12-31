@@ -15,6 +15,14 @@ namespace OCP\BackgroundJob {
     }
 }
 
+namespace Psr\Log {
+    interface LoggerInterface
+    {
+        public function info(string $message): void;
+        public function debug(string $message): void;
+    }
+}
+
 namespace OCA\E621Tags\Tests {
     require_once __DIR__ . '/../lib/Config.php';
     require_once __DIR__ . '/../lib/Queue.php';
@@ -41,6 +49,13 @@ namespace OCA\E621Tags\Tests {
 
     class TestLogger implements \Psr\Log\LoggerInterface
     {
+        public function info(string $message): void
+        {
+        }
+
+        public function debug(string $message): void
+        {
+        }
     }
 
     class FakeJobList implements \OCP\BackgroundJob\IJobList
@@ -118,7 +133,7 @@ namespace {
 
     echo "[PASS] Disabled e6AI queueing\n";
 
-    $queue->addFileTagUpdate(303, 403);
+    $queue->addFileTagUpdate(303, 403, ['old_tag']);
 
     if (
         count($jobs->jobs) !== 3 ||
@@ -126,6 +141,7 @@ namespace {
         $jobs->jobs[2]['arguments'] !== [
             'postRecordId' => 303,
             'fileId' => 403,
+            'obsoleteTags' => ['old_tag'],
         ]
     ) {
         echo "[FAIL] Valid file tag update should be queued\n";

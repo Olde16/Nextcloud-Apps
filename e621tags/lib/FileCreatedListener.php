@@ -49,14 +49,9 @@ class FileCreatedListener implements IEventListener
             return;
         }
 
-        $this->logger->info(
-            'e621Tags: detected post ID ' .
-            $postId .
-            ' in file "' .
-            $node->getName() .
-            '" with path "' .
-            $path .
-            '"'
+        $this->logger->debug(
+            'e621Tags: detected ' . $source . ' post ' . $postId .
+            ' in file ' . $node->getId()
         );
 
         if ($source === 'e621') {

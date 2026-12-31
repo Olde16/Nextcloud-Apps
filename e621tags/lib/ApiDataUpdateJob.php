@@ -13,6 +13,7 @@ class ApiDataUpdateJob extends TimedJob
 {
     private const INTERVAL = 599;
     private const MAX_POSTS_PER_RUN = 100;
+    private const RUN_BUDGET_SECONDS = 240;
 
     public function __construct(
         ITimeFactory $time,
@@ -22,6 +23,7 @@ class ApiDataUpdateJob extends TimedJob
         private E6aiService $e6aiService,
         private Config $config,
         private Queue $queue,
+        private TagSelection $tagSelection,
     ) {
         parent::__construct($time);
 
@@ -73,52 +75,48 @@ class ApiDataUpdateJob extends TimedJob
             ' posts'
         );
 
+        $startedAt = microtime(true);
+
         foreach ($records as $record) {
+            if (microtime(true) - $startedAt >= self::RUN_BUDGET_SECONDS) {
+                break;
+            }
+
             $source = (string)$record['source'];
             $postId = (int)$record['post_id'];
             $recordId = (int)$record['id'];
-            $fileId = (int)($record['file_id'] ?? 0);
 
             try {
-                if ($fileId <= 0) {
-                    throw new \RuntimeException(
-                        'No valid file ID is linked to post record ' .
-                        $recordId .
-                        '.'
-                    );
-                }
-
                 $post = $this->getPost(
                     $source,
                     $postId
                 );
 
-                $this->validatePostId(
-                    $postId,
-                    $post
-                );
-
                 if ($this->hasChanged($record, $post)) {
-                    $this->apiDataService->refreshPost(
+                    $oldTags = $this->tagSelection->select(
                         $source,
-                        $postId,
-                        $post,
+                        $this->apiDataService->getTags($recordId),
+                        is_string($record['rating'] ?? null) ? $record['rating'] : null,
+                        false,
                     );
 
-                    $this->queue->addFileTagUpdate(
-                        $recordId,
-                        $fileId,
+                    $this->apiDataService->refreshPost($source, $postId, $post);
+
+                    $newTags = $this->tagSelection->select(
+                        $source,
+                        $this->apiDataService->getTags($recordId),
+                        is_string($post['rating'] ?? null) ? $post['rating'] : null,
                     );
+                    $obsoleteTags = array_values(array_diff($oldTags, $newTags));
+
+                    foreach ($this->apiDataService->getLinkedFileIds($recordId) as $fileId) {
+                        $this->queue->addFileTagUpdate($recordId, $fileId, $obsoleteTags);
+                    }
 
                     $updated++;
 
                     $this->logger->info(
-                        'e621Tags: updated stored ' .
-                        $source .
-                        ' post ' .
-                        $postId .
-                        ' and queued file tag update for file ' .
-                        $fileId
+                        'e621Tags: updated stored ' . $source . ' post ' . $postId
                     );
                 } else {
                     $this->apiDataService->markChecked(
@@ -145,6 +143,10 @@ class ApiDataUpdateJob extends TimedJob
                     ': ' .
                     $e->getMessage()
                 );
+
+                // Rotate failed posts to the end of the schedule instead of
+                // repeatedly blocking newer records. Their metadata stays intact.
+                $this->apiDataService->markChecked($recordId);
             }
         }
 
@@ -218,31 +220,6 @@ class ApiDataUpdateJob extends TimedJob
          * Refreshing is therefore the safer choice.
          */
         return true;
-    }
-
-    /**
-     * @param array<string, mixed> $post
-     */
-    private function validatePostId(
-        int $postId,
-        array $post,
-    ): void {
-        $apiPostId = $this->getNullableInt(
-            $post['id'] ?? null
-        );
-
-        if (
-            $apiPostId !== null &&
-            $apiPostId !== $postId
-        ) {
-            throw new \RuntimeException(
-                'API returned unexpected post ID ' .
-                $apiPostId .
-                ', expected ' .
-                $postId .
-                '.'
-            );
-        }
     }
 
     private function getNullableString(
