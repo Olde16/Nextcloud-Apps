@@ -35,4 +35,4 @@ jobs:
       - name: Run standalone tests
         working-directory: e621tags
         run: |
-          php tests/run.php filename_parser_test.php source_paths_test.php e621_tag_parser_test.php e6ai_tag_parser_test.php api_rate_limiter_test.php api_client_test.php api_update_job_test.php post_tag_job_test.php queue_test.php file_tag_update_test.php file_tag_service_test.php settings_controller_test.php
+          php tests/run.php filename_parser_test.php source_paths_test.php e621_tag_parser_test.php e6ai_tag_parser_test.php api_rate_limiter_test.php api_client_test.php api_update_job_test.php post_tag_job_test.php queue_test.php job_rename_test.php file_tag_update_test.php file_tag_service_test.php settings_controller_test.php

@@ -101,9 +101,19 @@ namespace {
     {
         public array $assigned = [];
 
-        public function haveTag(string $file, string $type, string $id): bool
+        public int $markerChecks = 0;
+
+        public function haveTag(string|array $files, string $type, string $id): bool
         {
-            return in_array($id, $this->assigned[$file] ?? [], true);
+            $this->markerChecks++;
+
+            foreach ((array)$files as $file) {
+                if (!in_array($id, $this->assigned[$file] ?? [], true)) {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public function assignTags(string $file, string $type, array|string $ids): void
@@ -151,6 +161,12 @@ namespace {
     $service = new FileTagService($manager, $mapper, new TestLogger());
 
     check($service->hasProcessed(42) && $manager->searches === 0, 'Marker lookup does not load all tags');
+
+    $mapper->assigned['43'] = ['1'];
+    $mapper->markerChecks = 0;
+    check($service->haveAllProcessed([]) && $mapper->markerChecks === 0, 'Empty marker batch needs no query');
+    check($service->haveAllProcessed([42, 43, 42]) && $mapper->markerChecks === 1, 'Processed marker batch uses one lookup');
+    check(!$service->haveAllProcessed([42, 44]), 'Mixed marker batch identifies unprocessed files');
 
     $service->replaceTags(42, ['new_tag', 'existing_tag', 'protected_tag'], ['old_tag', 'missing_tag']);
     check(!in_array('2', $mapper->assigned['42'], true), 'Obsolete API tag removed');

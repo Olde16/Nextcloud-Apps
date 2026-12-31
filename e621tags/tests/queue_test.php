@@ -74,9 +74,9 @@ namespace OCA\E621Tags\Tests {
 }
 
 namespace {
-    use OCA\E621Tags\E6aiTagJob;
-    use OCA\E621Tags\E621TagJob;
-    use OCA\E621Tags\FileTagUpdateJob;
+    use OCA\E621Tags\TagFromFloofgens;
+    use OCA\E621Tags\TagFromE621;
+    use OCA\E621Tags\RefreshFileTags;
     use OCA\E621Tags\Queue;
     use OCA\E621Tags\Tests\FakeJobList;
     use OCA\E621Tags\Tests\TestConfig;
@@ -90,10 +90,10 @@ namespace {
 
     if (
         count($jobs->jobs) !== 1 ||
-        $jobs->jobs[0]['jobClass'] !== E621TagJob::class ||
+        $jobs->jobs[0]['jobClass'] !== TagFromE621::class ||
         $jobs->jobs[0]['arguments'] !== ['fileId' => 101]
     ) {
-        echo "[FAIL] Enabled e621 source should queue E621TagJob\n";
+        echo "[FAIL] Enabled e621 source should queue TagFromE621\n";
         exit(1);
     }
 
@@ -114,10 +114,10 @@ namespace {
 
     if (
         count($jobs->jobs) !== 2 ||
-        $jobs->jobs[1]['jobClass'] !== E6aiTagJob::class ||
+        $jobs->jobs[1]['jobClass'] !== TagFromFloofgens::class ||
         $jobs->jobs[1]['arguments'] !== ['fileId' => 201]
     ) {
-        echo "[FAIL] Enabled e6AI source should queue E6aiTagJob\n";
+        echo "[FAIL] Enabled e6AI source should queue TagFromFloofgens\n";
         exit(1);
     }
 
@@ -137,7 +137,7 @@ namespace {
 
     if (
         count($jobs->jobs) !== 3 ||
-        $jobs->jobs[2]['jobClass'] !== FileTagUpdateJob::class ||
+        $jobs->jobs[2]['jobClass'] !== RefreshFileTags::class ||
         $jobs->jobs[2]['arguments'] !== [
             'postRecordId' => 303,
             'fileId' => 403,

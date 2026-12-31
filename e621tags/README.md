@@ -10,6 +10,15 @@ API metadata is stored locally in the app database, including the available API 
 
 A background update job checks up to 100 distinct stored posts per run, subject to a time budget between requests. Changed posts update all linked files. Obsolete API tags are removed, while unrelated system tags are preserved. Failed checks are rotated through the schedule rather than blocking later posts.
 
+## Background jobs
+
+- `ScanSourceFolders` finds unprocessed files in the configured source folders and checks existing marker tags in batches.
+- `TagFromE621` and `TagFromFloofgens` apply post tags to individual files.
+- `RefreshStoredPosts` checks stored API metadata.
+- `RefreshFileTags` applies updated metadata to linked files.
+
+Upgrading from an earlier version transfers pending jobs to the new class names with their original arguments. Nextcloud may show older job names in historical monitoring records.
+
 ## Supported sources
 
 ### e621
@@ -28,7 +37,7 @@ The app can import the following tag groups:
 
 ### Floofgens (formerly e6AI)
 
-Existing `e6ai` database source IDs, jobs, configuration keys and the `TWS_AI_DB` folder are intentionally retained. The app uses the documented [Floofgens API](https://floofgens.net/help/api) with an exact post-ID search and HTTP Basic Auth. Create and use a Floofgens API key; the former e6AI login data is not automatically transferred.
+Existing `e6ai` database source IDs, configuration keys and the `TWS_AI_DB` folder are intentionally retained. The app uses the documented [Floofgens API](https://floofgens.net/help/api) with an exact post-ID search and HTTP Basic Auth. Create and use a Floofgens API key; the former e6AI login data is not automatically transferred.
 
 The app can import the following tag groups:
 
