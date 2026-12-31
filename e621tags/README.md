@@ -8,7 +8,7 @@ The app looks for post IDs in filenames and processes files below the `Gemeinsam
 
 API metadata is stored locally in the app database, including the available API tag groups. This allows stored post data to be reused without requesting the API again for every file operation.
 
-A background update job can periodically check stored posts against the APIs and refresh the local data when a post has changed.
+A background update job checks up to 100 distinct stored posts per run, subject to a time budget between requests. Changed posts update all linked files. Obsolete API tags are removed, while unrelated system tags are preserved. Failed checks are rotated through the schedule rather than blocking later posts.
 
 ## Supported sources
 
@@ -42,7 +42,7 @@ The app can import the following tag groups:
 
 ## Configuration
 
-The app provides an administration page for enabling or disabling e621 and e6AI processing, configuring API credentials, selecting tag groups, and setting the scan batch size.
+The app provides an administration page for enabling or disabling e621 and e6AI processing, configuring API credentials, selecting tag groups, and setting the scan batch size. Existing API tokens are not returned in the settings form; leave the token field empty to retain it, or select the clear option to remove it.
 
 ## Marker tag
 

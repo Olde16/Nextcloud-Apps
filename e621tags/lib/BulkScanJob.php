@@ -10,6 +10,7 @@ use OCP\BackgroundJob\TimedJob;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Server;
@@ -130,6 +131,9 @@ class BulkScanJob extends TimedJob
                 $alreadyQueued,
                 $batchSize,
             );
+        } catch (NotFoundException) {
+            // Not every user has these shared source folders mounted.
+            return 0;
         } catch (\Throwable $e) {
             $this->logger->warning(
                 'e621Tags: bulk scan could not scan "' .

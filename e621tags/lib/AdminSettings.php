@@ -30,21 +30,21 @@ class AdminSettings implements ISettings
                     'e621_username',
                     ''
                 ),
-                'token' => $this->config->getAppValue(
+                'token_configured' => $this->config->getAppValue(
                     self::APP_ID,
                     'e621_token',
                     ''
-                ),
+                ) !== '',
                 'e6ai_username' => $this->config->getAppValue(
                     self::APP_ID,
                     'e6ai_username',
                     ''
                 ),
-                'e6ai_token' => $this->config->getAppValue(
+                'e6ai_token_configured' => $this->config->getAppValue(
                     self::APP_ID,
                     'e6ai_token',
                     ''
-                ),
+                ) !== '',
 
                 'e621_enabled' => $this->getBool(
                     'e621_enabled',

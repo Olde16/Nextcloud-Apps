@@ -19,7 +19,7 @@ class FileTagUpdateJob extends QueuedJob
         private IRootFolder $rootFolder,
         private FileTagService $fileTagService,
         private ApiDataService $apiDataService,
-        private Config $config,
+        private TagSelection $tagSelection,
     ) {
         parent::__construct($time);
 
@@ -61,7 +61,7 @@ class FileTagUpdateJob extends QueuedJob
 
             $source = (string)($post['source'] ?? '');
 
-            if (!$this->isSourceEnabled($source)) {
+            if (!$this->tagSelection->isSourceEnabled($source)) {
                 $this->logger->info(
                     'e621Tags: file tag update skipped for disabled source ' .
                     $source
@@ -95,15 +95,20 @@ class FileTagUpdateJob extends QueuedJob
                 ? (string)$post['rating']
                 : null;
 
-            $desiredTags = $this->buildDesiredTags(
+            $desiredTags = $this->tagSelection->select(
                 $source,
                 $tagGroups,
                 $rating,
             );
 
+            // Older queued jobs lack obsoleteTags; in that case, add tags
+            // without deleting any existing tag assignments.
+            $obsoleteTags = $arguments['obsoleteTags'] ?? [];
+
             $this->fileTagService->replaceTags(
                 $fileId,
                 $desiredTags,
+                is_array($obsoleteTags) ? $obsoleteTags : [],
             );
 
             $this->logger->info(
@@ -129,116 +134,6 @@ class FileTagUpdateJob extends QueuedJob
 
             throw $e;
         }
-    }
-
-    /**
-     * @param array<string, list<string>> $tagGroups
-     * @return list<string>
-     */
-    private function buildDesiredTags(
-        string $source,
-        array $tagGroups,
-        ?string $rating,
-    ): array {
-        $allTags = [];
-
-        if ($this->config->isNormalTagsEnabled()) {
-            foreach ($tagGroups as $group => $tags) {
-                if (!$this->isNormalGroupEnabled(
-                    $source,
-                    $group
-                )) {
-                    continue;
-                }
-
-                foreach ($tags as $tag) {
-                    $allTags[] = $tag;
-                }
-            }
-        }
-
-        if (
-            $source === 'e621' &&
-            $this->config->isE621RatingEnabled()
-        ) {
-            $ratingTag = $this->parseStoredRating($rating);
-
-            if ($ratingTag !== null) {
-                $allTags[] = $ratingTag;
-            }
-        }
-
-        if (
-            $source === 'e6ai' &&
-            $this->config->isE6aiRatingEnabled()
-        ) {
-            $ratingTag = $this->parseStoredRating($rating);
-
-            if ($ratingTag !== null) {
-                $allTags[] = $ratingTag;
-            }
-        }
-
-        return array_values(
-            array_unique($allTags)
-        );
-    }
-
-    private function isSourceEnabled(
-        string $source,
-    ): bool {
-        return match ($source) {
-            'e621' => $this->config->isE621Enabled(),
-            'e6ai' => $this->config->isE6aiEnabled(),
-            default => false,
-        };
-    }
-
-    private function isNormalGroupEnabled(
-        string $source,
-        string $group,
-    ): bool {
-        if ($source === 'e621') {
-            return match ($group) {
-                'general' => $this->config->isE621GeneralEnabled(),
-                'artist' => $this->config->isE621ArtistEnabled(),
-                'character' => $this->config->isE621CharacterEnabled(),
-                'copyright' => $this->config->isE621CopyrightEnabled(),
-                'species' => $this->config->isE621SpeciesEnabled(),
-                'invalid' => $this->config->isE621InvalidEnabled(),
-                'lore' => $this->config->isE621LoreEnabled(),
-                'meta' => $this->config->isE621MetaEnabled(),
-                default => false,
-            };
-        }
-
-        if ($source === 'e6ai') {
-            return match ($group) {
-                'general' => $this->config->isE6aiGeneralEnabled(),
-                'director' => $this->config->isE6aiDirectorEnabled(),
-                'character' => $this->config->isE6aiCharacterEnabled(),
-                'copyright' => $this->config->isE6aiCopyrightEnabled(),
-                'franchise' => $this->config->isE6aiCopyrightEnabled(),
-                'species' => $this->config->isE6aiSpeciesEnabled(),
-                'invalid' => $this->config->isE6aiInvalidEnabled(),
-                'lore' => $this->config->isE6aiLoreEnabled(),
-                'meta' => $this->config->isE6aiMetaEnabled(),
-                default => false,
-            };
-        }
-
-        return false;
-    }
-
-    private function parseStoredRating(
-        ?string $rating,
-    ): ?string {
-        return match ($rating) {
-            's' => 'rating:safe',
-            'q' => 'rating:questionable',
-            'e' => 'rating:explicit',
-            default => null,
-        };
     }
 
     private function findFile(

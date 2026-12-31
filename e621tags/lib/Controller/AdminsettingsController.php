@@ -49,6 +49,8 @@ class AdminsettingsController extends Controller
         bool $e6aiMeta = true,
         bool $e6aiRating = true,
         int $batchSize = 30,
+        bool $clearE621Token = false,
+        bool $clearE6aiToken = false,
     ): RedirectResponse {
         $this->config->setAppValue(
             self::APP_ID,
@@ -56,11 +58,7 @@ class AdminsettingsController extends Controller
             trim($username)
         );
 
-        $this->config->setAppValue(
-            self::APP_ID,
-            'e621_token',
-            trim($token)
-        );
+        $this->saveToken('e621_token', $token, $clearE621Token);
 
         $this->config->setAppValue(
             self::APP_ID,
@@ -68,11 +66,7 @@ class AdminsettingsController extends Controller
             trim($e6aiUsername)
         );
 
-        $this->config->setAppValue(
-            self::APP_ID,
-            'e6ai_token',
-            trim($e6aiToken)
-        );
+        $this->saveToken('e6ai_token', $e6aiToken, $clearE6aiToken);
 
         $settings = [
             'e621_enabled' => $e621Enabled,
@@ -124,5 +118,20 @@ class AdminsettingsController extends Controller
                 ]
             )
         );
+    }
+
+    private function saveToken(string $key, string $token, bool $clear): void
+    {
+        if ($clear) {
+            $this->config->deleteAppValue(self::APP_ID, $key);
+
+            return;
+        }
+
+        $token = trim($token);
+
+        if ($token !== '') {
+            $this->config->setAppValue(self::APP_ID, $key, $token);
+        }
     }
 }

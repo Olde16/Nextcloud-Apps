@@ -13,7 +13,7 @@ function readRateLimitState(string $api): array {
         throw new RuntimeException('Could not build test state file name.');
     }
 
-    $path = sys_get_temp_dir() . '/e621tags-ratelimit-' . $safeApi . '.json';
+    $path = sys_get_temp_dir() . '/e621tags-ratelimit-' . hash('sha256', dirname(__DIR__) . '/lib:' . (function_exists('posix_geteuid') ? (string)posix_geteuid() : 'default')) . '/' . $safeApi . '.json';
 
     if (!is_file($path)) {
         throw new RuntimeException('Rate limiter state file was not created.');
@@ -41,7 +41,7 @@ function cleanupRateLimitState(string $api): void {
         return;
     }
 
-    $path = sys_get_temp_dir() . '/e621tags-ratelimit-' . $safeApi . '.json';
+    $path = sys_get_temp_dir() . '/e621tags-ratelimit-' . hash('sha256', dirname(__DIR__) . '/lib:' . (function_exists('posix_geteuid') ? (string)posix_geteuid() : 'default')) . '/' . $safeApi . '.json';
 
     if (is_file($path)) {
         unlink($path);
@@ -50,6 +50,8 @@ function cleanupRateLimitState(string $api): void {
 
 $api = 'e621tags-test-' . getmypid() . '-' . bin2hex(random_bytes(4));
 $limiter = new ApiRateLimiter();
+
+$exitCode = 0;
 
 try {
     $limiter->wait($api);
@@ -92,7 +94,9 @@ try {
 } catch (Throwable $e) {
     echo "[FAIL] API rate limiter\n";
     echo '       ' . $e->getMessage() . "\n";
-    exit(1);
+    $exitCode = 1;
 } finally {
     cleanupRateLimitState($api);
 }
+
+exit($exitCode);

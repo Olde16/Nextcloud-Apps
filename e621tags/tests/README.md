@@ -12,7 +12,7 @@ From the app directory:
 php tests/run.php
 ```
 
-The master runner executes the deterministic parser/rate-limit tests, the configuration and queue tests, the file tag update test, and the database integration/validation tests.
+The master runner executes the deterministic parser/rate-limit tests, the configuration and queue tests, tag selection and tag application tests, and the database integration/validation tests.
 
 You can also select specific tests through the master runner:
 
@@ -28,10 +28,13 @@ The live e621 API test is intentionally not part of the master run because it pe
 - `filename_parser_test.php` — filename/post-ID extraction, including regression cases such as `DateinameID10293-(1).png`
 - `e621_tag_parser_test.php` — e621 tag groups and rating parsing
 - `e6ai_tag_parser_test.php` — e6AI tag groups, franchise mapping, contributor handling, and rating parsing
+- `api_client_test.php` — HTTP request options, retries, expected post ID, and invalid responses, with no external requests
+- `file_tag_service_test.php` — preserving unrelated tags, removing only obsolete API tags, protected tags, and marker lookups
 - `api_rate_limiter_test.php` — shared rate-limit state, backoff, cap, and recovery
+- `settings_controller_test.php` — keep, replace, and explicitly clear saved tokens
 - `config_test.php` — configuration getters and batch-size limits
 - `queue_test.php` — queue behavior for enabled/disabled sources and file tag updates
-- `file_tag_update_test.php` — stored tag selection, configuration filtering, rating handling, and e6AI group mapping
+- `file_tag_update_test.php` — shared tag selection, configuration filtering, rating handling, and e6AI group mapping
 - `db_test.php` — basic database write/read integration test
 - `db_refresh_test.php` — `refreshPost()` tag replacement and `markChecked()` behavior
 - `db_validation_test.php` — invalid arguments and unsupported-source handling
@@ -39,7 +42,7 @@ The live e621 API test is intentionally not part of the master run because it pe
 
 ## Database tests
 
-The database tests must be run from a Nextcloud installation with the app installed and its database tables available.
+The configuration and database integration tests must be run only in a dedicated Nextcloud test installation with the app installed and its database tables available. They temporarily write configuration and test records. The GitHub Actions workflow runs only standalone tests that do not access Nextcloud or external APIs.
 
 ## e621 API test
 

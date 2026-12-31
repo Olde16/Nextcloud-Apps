@@ -8,145 +8,75 @@ use OCP\SystemTag\ISystemTag;
 use OCP\SystemTag\ISystemTagManager;
 use OCP\SystemTag\ISystemTagObjectMapper;
 use OCP\SystemTag\TagAlreadyExistsException;
+use OCP\SystemTag\TagNotFoundException;
+use Psr\Log\LoggerInterface;
 
 class FileTagService
 {
     private const OBJECT_TYPE = 'files';
     private const PROCESSED_TAG = 'Tagged by e621TagSystem';
 
-    /**
-     * @var array<string, ISystemTag>|null
-     */
-    private ?array $tagCache = null;
+    /** @var array<string, ISystemTag> */
+    private array $tagCache = [];
+    private ?ISystemTag $processedTag = null;
 
     public function __construct(
         private ISystemTagManager $tagManager,
         private ISystemTagObjectMapper $tagObjectMapper,
+        private LoggerInterface $logger,
     ) {
     }
 
     public function hasProcessed(int $fileId): bool
     {
-        $tag = $this->getOrCreateTag(
-            self::PROCESSED_TAG,
-            true,
-            false,
-        );
-
         return $this->tagObjectMapper->haveTag(
             (string)$fileId,
             self::OBJECT_TYPE,
-            $tag->getId(),
+            $this->getProcessedTag()->getId(),
         );
     }
 
-    /**
-     * @param list<string> $tags
-     */
+    /** @param list<string> $tags */
     public function addTags(int $fileId, array $tags): void
     {
-        $tagIds = [];
+        $tagIds = $this->resolveTagIds($tags, true);
 
-        foreach ($tags as $tagName) {
-            $tagName = trim($tagName);
-
-            if ($tagName === '') {
-                continue;
-            }
-
-            $tag = $this->getOrCreateTag($tagName);
-            $tagIds[$tag->getId()] = true;
+        if ($tagIds !== []) {
+            $this->tagObjectMapper->assignTags((string)$fileId, self::OBJECT_TYPE, $tagIds);
         }
-
-        if ($tagIds === []) {
-            return;
-        }
-
-        $this->tagObjectMapper->assignTags(
-            (string)$fileId,
-            self::OBJECT_TYPE,
-            array_keys($tagIds),
-        );
     }
 
     /**
-     * Replace the current system tags with the supplied tags.
-     *
-     * The processed marker is preserved.
+     * Apply the current API tags and remove only obsolete API tags.
+     * Other tags on the file, including the processed marker, are preserved.
      *
      * @param list<string> $tags
+     * @param list<string> $obsoleteTags
      */
-    public function replaceTags(
-        int $fileId,
-        array $tags,
-    ): void {
-        $desiredTagIds = [];
+    public function replaceTags(int $fileId, array $tags, array $obsoleteTags = []): void
+    {
+        $desiredIds = $this->resolveTagIds($tags, true);
+        $obsoleteIds = $this->resolveTagIds($obsoleteTags, false);
 
-        foreach ($tags as $tagName) {
-            $tagName = trim($tagName);
-
-            if ($tagName === '') {
-                continue;
-            }
-
-            $tag = $this->getOrCreateTag($tagName);
-
-            $desiredTagIds[(string)$tag->getId()] = true;
+        if ($desiredIds !== []) {
+            // Assign first so a failure doesn't remove existing tags prematurely.
+            $this->tagObjectMapper->assignTags((string)$fileId, self::OBJECT_TYPE, $desiredIds);
         }
 
-        $processedTag = $this->getOrCreateTag(
-            self::PROCESSED_TAG,
-            true,
-            false,
-        );
-
-        $processedTagId = (string)$processedTag->getId();
-
-        $assignedTagIdsByObject = $this->tagObjectMapper
-            ->getTagIdsForObjects(
+        if ($obsoleteIds !== []) {
+            $assigned = $this->tagObjectMapper->getTagIdsForObjects(
                 [(string)$fileId],
                 self::OBJECT_TYPE,
-            );
+            )[(string)$fileId] ?? [];
 
-        $assignedTagIds = $assignedTagIdsByObject[
-            (string)$fileId
-        ] ?? [];
+            $removeIds = array_values(array_intersect(
+                array_diff($obsoleteIds, $desiredIds),
+                $assigned,
+            ));
 
-        $removeTagIds = [];
-
-        foreach ($assignedTagIds as $tagId) {
-            $tagId = (string)$tagId;
-
-            if ($tagId === $processedTagId) {
-                continue;
+            if ($removeIds !== []) {
+                $this->tagObjectMapper->unassignTags((string)$fileId, self::OBJECT_TYPE, $removeIds);
             }
-
-            if (isset($desiredTagIds[$tagId])) {
-                continue;
-            }
-
-            $removeTagIds[] = $tagId;
-        }
-
-        if ($removeTagIds !== []) {
-            $this->tagObjectMapper->unassignTags(
-                (string)$fileId,
-                self::OBJECT_TYPE,
-                $removeTagIds,
-            );
-        }
-
-        if ($desiredTagIds !== []) {
-            $desiredIds = array_map(
-                'strval',
-                array_keys($desiredTagIds)
-            );
-
-            $this->tagObjectMapper->assignTags(
-                (string)$fileId,
-                self::OBJECT_TYPE,
-                $desiredIds,
-            );
         }
 
         $this->markProcessed($fileId);
@@ -154,79 +84,97 @@ class FileTagService
 
     public function markProcessed(int $fileId): void
     {
-        $tag = $this->getOrCreateTag(
-            self::PROCESSED_TAG,
-            true,
-            false,
-        );
-
         $this->tagObjectMapper->assignTags(
             (string)$fileId,
             self::OBJECT_TYPE,
-            $tag->getId(),
+            $this->getProcessedTag()->getId(),
         );
     }
 
-    private function getOrCreateTag(
-        string $tagName,
-        bool $userVisible = true,
-        bool $userAssignable = true,
-    ): ISystemTag {
-        $this->loadTagCache();
-
-        $cacheKey = mb_strtolower($tagName);
-
-        if (isset($this->tagCache[$cacheKey])) {
-            return $this->tagCache[$cacheKey];
+    private function getProcessedTag(): ISystemTag
+    {
+        if ($this->processedTag !== null) {
+            return $this->processedTag;
         }
 
         try {
-            $tag = $this->tagManager->createTag(
-                $tagName,
-                $userVisible,
-                $userAssignable,
-                null,
-            );
-
-            $this->tagCache[$cacheKey] = $tag;
-
-            return $tag;
-        } catch (TagAlreadyExistsException) {
-            /*
-             * Another process may have created the tag between
-             * loading the cache and createTag().
-             */
-            $this->loadTagCache(true);
-
-            if (isset($this->tagCache[$cacheKey])) {
-                return $this->tagCache[$cacheKey];
+            $this->processedTag = $this->tagManager->getTag(self::PROCESSED_TAG, true, false);
+        } catch (TagNotFoundException) {
+            try {
+                $this->processedTag = $this->tagManager->createTag(self::PROCESSED_TAG, true, false);
+            } catch (TagAlreadyExistsException) {
+                $this->processedTag = $this->tagManager->getTag(self::PROCESSED_TAG, true, false);
             }
-
-            throw new \RuntimeException(
-                'Tag "' .
-                $tagName .
-                '" already exists but could not be retrieved.'
-            );
         }
+
+        return $this->processedTag;
     }
 
-    private function loadTagCache(bool $reload = false): void
+    /**
+     * @param list<string> $tags
+     * @return list<string>
+     */
+    private function resolveTagIds(array $tags, bool $create): array
     {
-        if ($this->tagCache !== null && !$reload) {
-            return;
+        $ids = [];
+
+        foreach ($tags as $tagName) {
+            if (!is_string($tagName)) {
+                continue;
+            }
+
+            $tagName = trim($tagName);
+
+            if ($tagName === '' || strcasecmp($tagName, self::PROCESSED_TAG) === 0) {
+                continue;
+            }
+
+            $tag = $this->findPublicTag($tagName);
+
+            if ($tag === null && $create) {
+                try {
+                    $tag = $this->tagManager->createTag($tagName, true, true);
+                    $this->tagCache[mb_strtolower($tagName)] = $tag;
+                } catch (TagAlreadyExistsException) {
+                    // A concurrent job may have created it, or a protected tag
+                    // with the same name already exists. Never assign the latter.
+                    $tag = $this->findPublicTag($tagName);
+
+                    if ($tag === null) {
+                        $this->logger->warning('e621Tags: API tag conflicts with an existing system tag');
+                    }
+                }
+            }
+
+            if ($tag !== null) {
+                $ids[] = $tag->getId();
+            }
         }
 
-        $this->tagCache = [];
+        return array_values(array_unique($ids));
+    }
 
-        $tags = $this->tagManager->getAllTags(
-            null,
-            null,
-        );
+    private function findPublicTag(string $name): ?ISystemTag
+    {
+        $key = mb_strtolower($name);
 
-        foreach ($tags as $tag) {
-            $this->tagCache[
-                mb_strtolower($tag->getName())
-            ] = $tag;
+        if (isset($this->tagCache[$key])) {
+            return $this->tagCache[$key];
         }
+
+        try {
+            $tag = $this->tagManager->getTag($name, true, true);
+
+            return $this->tagCache[$key] = $tag;
+        } catch (TagNotFoundException) {
+            // Preserve case-insensitive matching without loading every system tag.
+            foreach ($this->tagManager->getAllTags(true, $name) as $tag) {
+                if ($tag->isUserAssignable() && mb_strtolower($tag->getName()) === $key) {
+                    return $this->tagCache[$key] = $tag;
+                }
+            }
+        }
+
+        return null;
     }
 }

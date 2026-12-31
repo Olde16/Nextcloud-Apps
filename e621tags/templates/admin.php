@@ -4,6 +4,27 @@ declare(strict_types=1);
 
 script('e621tags', 'admin');
 style('e621tags', 'admin');
+
+$sources = [
+    'e621' => [
+        'label' => 'e621',
+        'usernameKey' => 'username',
+        'usernameField' => 'username',
+        'tokenKey' => 'token_configured',
+        'tokenField' => 'token',
+        'clearField' => 'clearE621Token',
+        'artistGroup' => 'artist',
+    ],
+    'e6ai' => [
+        'label' => 'e6AI',
+        'usernameKey' => 'e6ai_username',
+        'usernameField' => 'e6aiUsername',
+        'tokenKey' => 'e6ai_token_configured',
+        'tokenField' => 'e6aiToken',
+        'clearField' => 'clearE6aiToken',
+        'artistGroup' => 'director',
+    ],
+];
 ?>
 
 <div class="section e621tags-admin">
@@ -56,6 +77,7 @@ style('e621tags', 'admin');
                         <input
                             type="checkbox"
                             id="normal_tags_enabled"
+                            aria-label="Standard tags"
                             name="normalTagsEnabled"
                             value="1"
                             <?php if ($_['normal_tags_enabled']) { ?>checked<?php } ?>
@@ -75,6 +97,8 @@ style('e621tags', 'admin');
                     <input
                         type="number"
                         id="batch_size"
+                        aria-label="Batch size"
+                        required
                         name="batchSize"
                         value="<?php p($_['batch_size']); ?>"
                         min="1"
@@ -92,411 +116,107 @@ style('e621tags', 'admin');
                 </div>
             </section>
 
-            <!-- E621 -->
-
-            <section class="e621tags-card">
-                <div class="e621tags-card-header">
-                    <div>
-                        <h3>e621</h3>
-                        <p>
-                            e621 tags and login data.
-                        </p>
+            <?php foreach ($sources as $source => $settings) { ?>
+                <section class="e621tags-card">
+                    <div class="e621tags-card-header">
+                        <h3><?php p($settings['label']); ?></h3>
+                        <p><?php p($settings['label']); ?> tags and login data.</p>
                     </div>
-                </div>
 
-                <div class="e621tags-api-switch">
-                    <input
-                        type="hidden"
-                        name="e621Enabled"
-                        value="0"
-                    >
+                    <div class="e621tags-api-switch">
+                        <input type="hidden" name="<?php p($source . 'Enabled'); ?>" value="0">
+                        <label class="e621tags-switch-label">
+                            <input
+                                type="checkbox"
+                                id="<?php p($source . '_enabled'); ?>"
+                                name="<?php p($source . 'Enabled'); ?>"
+                                value="1"
+                                <?php if ($_[$source . '_enabled']) { ?>checked<?php } ?>
+                            >
+                            <span><?php p($settings['label']); ?> processing enabled</span>
+                        </label>
+                    </div>
 
-                    <label class="e621tags-switch-label">
+                    <div class="e621tags-fields">
+                        <label for="<?php p($source . '_username'); ?>">
+                            <?php p($settings['label']); ?> Username
+                        </label>
                         <input
-                            type="checkbox"
-                            id="e621_enabled"
-                            name="e621Enabled"
-                            value="1"
-                            <?php if ($_['e621_enabled']) { ?>checked<?php } ?>
+                            type="text"
+                            id="<?php p($source . '_username'); ?>"
+                            name="<?php p($settings['usernameField']); ?>"
+                            value="<?php p($_[$settings['usernameKey']]); ?>"
+                            autocomplete="username"
+                            class="e621tags-input"
                         >
-                        <span>e621-processing enabled</span>
-                    </label>
-                </div>
 
-                <div class="e621tags-fields">
-                    <label for="e621_username">
-                        e621 Username
-                    </label>
-
-                    <input
-                        type="text"
-                        id="e621_username"
-                        name="username"
-                        value="<?php p($_['username']); ?>"
-                        autocomplete="username"
-                        class="e621tags-input"
-                    >
-
-                    <label for="e621_token">
-                        e621 API Token
-                    </label>
-
-                    <input
-                        type="password"
-                        id="e621_token"
-                        name="token"
-                        value="<?php p($_['token']); ?>"
-                        autocomplete="off"
-                        class="e621tags-input"
-                    >
-                </div>
-
-                <div class="e621tags-group">
-                    <h4>Tag-Groups</h4>
-
-                    <div class="e621tags-option-list">
-
-                        <div class="e621tags-option">
-                            <span>General</span>
-                            <input type="hidden" name="e621General" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_general"
-                                    name="e621General"
-                                    value="1"
-                                    <?php if ($_['e621_general']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Artist</span>
-                            <input type="hidden" name="e621Artist" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_artist"
-                                    name="e621Artist"
-                                    value="1"
-                                    <?php if ($_['e621_artist']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Character</span>
-                            <input type="hidden" name="e621Character" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_character"
-                                    name="e621Character"
-                                    value="1"
-                                    <?php if ($_['e621_character']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Copyright</span>
-                            <input type="hidden" name="e621Copyright" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_copyright"
-                                    name="e621Copyright"
-                                    value="1"
-                                    <?php if ($_['e621_copyright']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Species</span>
-                            <input type="hidden" name="e621Species" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_species"
-                                    name="e621Species"
-                                    value="1"
-                                    <?php if ($_['e621_species']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Invalid</span>
-                            <input type="hidden" name="e621Invalid" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_invalid"
-                                    name="e621Invalid"
-                                    value="1"
-                                    <?php if ($_['e621_invalid']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Lore</span>
-                            <input type="hidden" name="e621Lore" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_lore"
-                                    name="e621Lore"
-                                    value="1"
-                                    <?php if ($_['e621_lore']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Meta</span>
-                            <input type="hidden" name="e621Meta" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_meta"
-                                    name="e621Meta"
-                                    value="1"
-                                    <?php if ($_['e621_meta']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option e621tags-option-rating">
-                            <span>Rating</span>
-                            <input type="hidden" name="e621Rating" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e621_rating"
-                                    name="e621Rating"
-                                    value="1"
-                                    <?php if ($_['e621_rating']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                    </div>
-                </div>
-            </section>
-
-            <!-- e6AI -->
-
-            <section class="e621tags-card">
-                <div class="e621tags-card-header">
-                    <div>
-                        <h3>e6AI</h3>
-                        <p>
-                            a6AI tags and login data.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="e621tags-api-switch">
-                    <input
-                        type="hidden"
-                        name="e6aiEnabled"
-                        value="0"
-                    >
-
-                    <label class="e621tags-switch-label">
+                        <label for="<?php p($source . '_token'); ?>">
+                            <?php p($settings['label']); ?> API Token
+                        </label>
                         <input
-                            type="checkbox"
-                            id="e6ai_enabled"
-                            name="e6aiEnabled"
-                            value="1"
-                            <?php if ($_['e6ai_enabled']) { ?>checked<?php } ?>
+                            type="password"
+                            id="<?php p($source . '_token'); ?>"
+                            name="<?php p($settings['tokenField']); ?>"
+                            autocomplete="new-password"
+                            aria-describedby="<?php p($source . '_token_status'); ?>"
+                            class="e621tags-input"
                         >
-                        <span>e6AI-processing enabled</span>
-                    </label>
-                </div>
-
-                <div class="e621tags-fields">
-                    <label for="e6ai_username">
-                        e6AI Username
-                    </label>
-
-                    <input
-                        type="text"
-                        id="e6ai_username"
-                        name="e6aiUsername"
-                        value="<?php p($_['e6ai_username']); ?>"
-                        autocomplete="username"
-                        class="e621tags-input"
-                    >
-
-                    <label for="e6ai_token">
-                        e6AI API Token
-                    </label>
-
-                    <input
-                        type="password"
-                        id="e6ai_token"
-                        name="e6aiToken"
-                        value="<?php p($_['e6ai_token']); ?>"
-                        autocomplete="off"
-                        class="e621tags-input"
-                    >
-                </div>
-
-                <div class="e621tags-group">
-                    <h4>Tag-Groups</h4>
-
-                    <div class="e621tags-option-list">
-
-                        <div class="e621tags-option">
-                            <span>General</span>
-                            <input type="hidden" name="e6aiGeneral" value="0">
-                            <label class="e621tags-switch">
+                        <small id="<?php p($source . '_token_status'); ?>">
+                            <?php p($_[$settings['tokenKey']]
+                                ? 'Token saved. Leave blank to keep it.'
+                                : 'No API token saved.'); ?>
+                        </small>
+                        <?php if ($_[$settings['tokenKey']]) { ?>
+                            <label class="e621tags-switch-label">
                                 <input
                                     type="checkbox"
-                                    id="e6ai_general"
-                                    name="e6aiGeneral"
+                                    name="<?php p($settings['clearField']); ?>"
                                     value="1"
-                                    <?php if ($_['e6ai_general']) { ?>checked<?php } ?>
                                 >
-                                <span class="e621tags-switch-slider"></span>
+                                Clear saved API token
                             </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Director</span>
-                            <input type="hidden" name="e6aiDirector" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_director"
-                                    name="e6aiDirector"
-                                    value="1"
-                                    <?php if ($_['e6ai_director']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Character</span>
-                            <input type="hidden" name="e6aiCharacter" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_character"
-                                    name="e6aiCharacter"
-                                    value="1"
-                                    <?php if ($_['e6ai_character']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Copyright</span>
-                            <input type="hidden" name="e6aiCopyright" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_copyright"
-                                    name="e6aiCopyright"
-                                    value="1"
-                                    <?php if ($_['e6ai_copyright']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Species</span>
-                            <input type="hidden" name="e6aiSpecies" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_species"
-                                    name="e6aiSpecies"
-                                    value="1"
-                                    <?php if ($_['e6ai_species']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Invalid</span>
-                            <input type="hidden" name="e6aiInvalid" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_invalid"
-                                    name="e6aiInvalid"
-                                    value="1"
-                                    <?php if ($_['e6ai_invalid']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Lore</span>
-                            <input type="hidden" name="e6aiLore" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_lore"
-                                    name="e6aiLore"
-                                    value="1"
-                                    <?php if ($_['e6ai_lore']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option">
-                            <span>Meta</span>
-                            <input type="hidden" name="e6aiMeta" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_meta"
-                                    name="e6aiMeta"
-                                    value="1"
-                                    <?php if ($_['e6ai_meta']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="e621tags-option e621tags-option-rating">
-                            <span>Rating</span>
-                            <input type="hidden" name="e6aiRating" value="0">
-                            <label class="e621tags-switch">
-                                <input
-                                    type="checkbox"
-                                    id="e6ai_rating"
-                                    name="e6aiRating"
-                                    value="1"
-                                    <?php if ($_['e6ai_rating']) { ?>checked<?php } ?>
-                                >
-                                <span class="e621tags-switch-slider"></span>
-                            </label>
-                        </div>
-
+                        <?php } ?>
                     </div>
-                </div>
-            </section>
+
+                    <div class="e621tags-group">
+                        <h4>Tag-Groups</h4>
+                        <div class="e621tags-option-list">
+                            <?php foreach ([
+                                'general',
+                                $settings['artistGroup'],
+                                'character',
+                                'copyright',
+                                'species',
+                                'invalid',
+                                'lore',
+                                'meta',
+                                'rating',
+                            ] as $group) {
+                                $id = $source . '_' . $group;
+                                $name = $source . ucfirst($group);
+                                ?>
+                                <div class="e621tags-option<?php if ($group === 'rating') { ?> e621tags-option-rating<?php } ?>">
+                                    <span><?php p(ucfirst($group)); ?></span>
+                                    <input type="hidden" name="<?php p($name); ?>" value="0">
+                                    <label class="e621tags-switch">
+                                        <input
+                                            type="checkbox"
+                                            id="<?php p($id); ?>"
+                                            name="<?php p($name); ?>"
+                                            aria-label="<?php p($settings['label'] . ' ' . ucfirst($group)); ?>"
+                                            data-source="<?php p($source); ?>"
+                                            data-group="<?php p($group); ?>"
+                                            value="1"
+                                            <?php if ($_[$id]) { ?>checked<?php } ?>
+                                        >
+                                        <span class="e621tags-switch-slider"></span>
+                                    </label>
+                                </div>
+                            <?php } ?>
+                        </div>
+                    </div>
+                </section>
+            <?php } ?>
         </div>
 
         <div class="e621tags-actions">

@@ -14,6 +14,7 @@ use OCP\Server;
 $source = 'e621';
 $postId = 999999992;
 $fileId = 999999992;
+$secondFileId = 999999994;
 
 $db = Server::get(IDBConnection::class);
 $service = Server::get(ApiDataService::class);
@@ -22,7 +23,6 @@ function cleanupRefreshTestData(
     IDBConnection $db,
     string $source,
     int $postId,
-    int $fileId,
 ): void {
     $qb = $db->getQueryBuilder();
 
@@ -70,12 +70,6 @@ function cleanupRefreshTestData(
                 $qb->createNamedParameter($recordId, IQueryBuilder::PARAM_INT)
             )
         )
-        ->andWhere(
-            $qb->expr()->eq(
-                'file_id',
-                $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)
-            )
-        )
         ->executeStatement();
 
     $qb = $db->getQueryBuilder();
@@ -110,8 +104,10 @@ $refreshedPost = [
     ],
 ];
 
+$exitCode = 0;
+
 try {
-    cleanupRefreshTestData($db, $source, $postId, $fileId);
+    cleanupRefreshTestData($db, $source, $postId);
 
     $recordId = $service->savePost(
         $source,
@@ -131,6 +127,30 @@ try {
     }
 
     echo "[PASS] Initial post storage\n";
+
+    $service->linkFile($recordId, $secondFileId);
+
+    if ($service->getLinkedFileIds($recordId) !== [$fileId, $secondFileId]) {
+        throw new RuntimeException('All files linked to a post must be returned.');
+    }
+
+    // On the dedicated test database, move the synthetic record to the front.
+    $qb = $db->getQueryBuilder();
+    $qb->update('e621tags_posts')
+        ->set('checked_at', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+        ->where($qb->expr()->eq('id', $qb->createNamedParameter($recordId, IQueryBuilder::PARAM_INT)))
+        ->executeStatement();
+
+    $matching = array_filter(
+        $service->getPostsForUpdate([$source], 100),
+        static fn(array $row): bool => (int)$row['id'] === $recordId
+    );
+
+    if (count($matching) !== 1) {
+        throw new RuntimeException('The refresh query must return one row per post, not per file.');
+    }
+
+    echo "[PASS] Multiple file links and distinct refresh selection\n";
 
     $service->refreshPost(
         $source,
@@ -158,7 +178,7 @@ try {
         echo '[FAIL] Refreshed tags' . "\n";
         echo 'Expected: ' . var_export($refreshedPost['tags'], true) . "\n";
         echo 'Actual:   ' . var_export($storedTags, true) . "\n";
-        exit(1);
+        throw new RuntimeException('Unexpected refreshed tags.');
     }
 
     echo "[PASS] refreshPost replaces stored tags\n";
@@ -175,7 +195,9 @@ try {
 } catch (Throwable $e) {
     echo "[FAIL] Database refresh test\n";
     echo '       ' . $e->getMessage() . "\n";
-    exit(1);
+    $exitCode = 1;
 } finally {
-    cleanupRefreshTestData($db, $source, $postId, $fileId);
+    cleanupRefreshTestData($db, $source, $postId);
 }
+
+exit($exitCode);

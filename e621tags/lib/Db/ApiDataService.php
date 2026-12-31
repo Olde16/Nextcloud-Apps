@@ -47,7 +47,7 @@ class ApiDataService
             );
         }
 
-        $tags = $post['tags'] ?? [];
+        $tags = $post['tags'] ?? null;
 
         if (!is_array($tags)) {
             throw new RuntimeException(
@@ -157,7 +157,7 @@ class ApiDataService
             );
         }
 
-        $tags = $post['tags'] ?? [];
+        $tags = $post['tags'] ?? null;
 
         if (!is_array($tags)) {
             throw new RuntimeException(
@@ -303,10 +303,12 @@ class ApiDataService
             );
         }
 
-        $sourceExpression = $qb->expr()->in(
-            'p.source',
-            $sourceParameters
-        );
+        // Select unique posts, not one row per linked file. A single post
+        // can be associated with multiple Nextcloud files.
+        $linkedFiles = $this->db->getQueryBuilder();
+        $linkedFiles->select('f.post_record_id')
+            ->from(self::FILES_TABLE, 'f')
+            ->where($linkedFiles->expr()->eq('f.post_record_id', 'p.id'));
 
         $qb->select(
             'p.id',
@@ -315,42 +317,17 @@ class ApiDataService
             'p.updated_at',
             'p.change_seq',
             'p.checked_at',
-            'f.file_id',
+            'p.rating',
         )
-            ->from(
-                self::POSTS_TABLE,
-                'p'
-            )
-            ->innerJoin(
-                'p',
-                self::FILES_TABLE,
-                'f',
-                $qb->expr()->eq(
-                    'f.post_record_id',
-                    'p.id'
-                )
-            )
-            ->where(
-                $sourceExpression
-            )
-            ->andWhere(
-                $qb->expr()->orX(
-                    $qb->expr()->isNull('p.checked_at'),
-                    $qb->expr()->isNotNull('p.checked_at')
-                )
-            )
-            ->orderBy(
-                'p.checked_at',
-                'ASC'
-            )
-            ->addOrderBy(
-                'p.id',
-                'ASC'
-            )
+            ->from(self::POSTS_TABLE, 'p')
+            ->where($qb->expr()->in('p.source', $sourceParameters))
+            ->andWhere($qb->expr()->exists($linkedFiles))
+            ->orderBy($qb->createFunction('CASE WHEN p.checked_at IS NULL THEN 0 ELSE 1 END'), 'ASC')
+            ->addOrderBy('p.checked_at', 'ASC')
+            ->addOrderBy('p.id', 'ASC')
             ->setMaxResults($limit);
 
         $result = $qb->executeQuery();
-
         $rows = [];
 
         while ($row = $result->fetchAssociative()) {
@@ -359,35 +336,33 @@ class ApiDataService
 
         $result->closeCursor();
 
-        /*
-         * NULL values sort differently on different database engines.
-         * Move never-checked records to the front explicitly.
-         */
-        usort(
-            $rows,
-            static function (
-                array $a,
-                array $b,
-            ): int {
-                $aChecked = $a['checked_at'];
-                $bChecked = $b['checked_at'];
-
-                if ($aChecked === null && $bChecked !== null) {
-                    return -1;
-                }
-
-                if ($aChecked !== null && $bChecked === null) {
-                    return 1;
-                }
-
-                return strcmp(
-                    (string)$aChecked,
-                    (string)$bChecked
-                );
-            }
-        );
-
         return $rows;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function getLinkedFileIds(int $postRecordId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('file_id')
+            ->from(self::FILES_TABLE)
+            ->where($qb->expr()->eq(
+                'post_record_id',
+                $qb->createNamedParameter($postRecordId, IQueryBuilder::PARAM_INT)
+            ))
+            ->orderBy('file_id', 'ASC');
+
+        $result = $qb->executeQuery();
+        $fileIds = [];
+
+        while (($fileId = $result->fetchOne()) !== false) {
+            $fileIds[] = (int)$fileId;
+        }
+
+        $result->closeCursor();
+
+        return $fileIds;
     }
 
     /**
@@ -828,9 +803,11 @@ class ApiDataService
             ->executeStatement();
 
         foreach ($tags as $groupName => $groupTags) {
-            if (!is_string($groupName) || !is_array($groupTags)) {
+            if (!is_string($groupName) || mb_strlen($groupName) > 32 || !is_array($groupTags)) {
                 continue;
             }
+
+            $seen = [];
 
             foreach ($groupTags as $tagName) {
                 if (!is_string($tagName)) {
@@ -839,9 +816,13 @@ class ApiDataService
 
                 $tagName = trim($tagName);
 
-                if ($tagName === '') {
+                $key = mb_strtolower($tagName);
+
+                if ($tagName === '' || mb_strlen($tagName) > 255 || isset($seen[$key])) {
                     continue;
                 }
+
+                $seen[$key] = true;
 
                 $insert = $this->db->getQueryBuilder();
 
