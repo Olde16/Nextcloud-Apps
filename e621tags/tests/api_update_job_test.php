@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCP {
+    interface IConfig {
+        public function getAppValue(string $app, string $key, string $default): string;
+    }
+}
+namespace OCP\AppFramework\Utility {
+    interface ITimeFactory {}
+}
+namespace OCP\BackgroundJob {
+    class TimedJob {
+        public const TIME_INSENSITIVE = 0;
+        public function __construct(\OCP\AppFramework\Utility\ITimeFactory $time) {}
+        protected function setInterval(int $interval): void {}
+        protected function setAllowParallelRuns(bool $allow): void {}
+        protected function setTimeSensitivity(int $sensitivity): void {}
+    }
+}
+namespace Psr\Log {
+    interface LoggerInterface {
+        public function info(string $message): void;
+        public function warning(string $message): void;
+    }
+}
+namespace OCA\E621Tags\Db {
+    class ApiDataService {
+        public array $refreshed = [];
+        public array $checked = [];
+
+        public function getPostsForUpdate(array $sources, int $limit): array {
+            return [
+                ['id' => 1, 'source' => 'e621', 'post_id' => 123, 'change_seq' => 1, 'rating' => 's'],
+                ['id' => 2, 'source' => 'e621', 'post_id' => 456, 'change_seq' => 1, 'rating' => 'q'],
+            ];
+        }
+
+        public function getTags(int $recordId): array {
+            return $this->refreshed === []
+                ? ['general' => ['old_tag', 'same_tag']]
+                : ['general' => ['new_tag', 'same_tag']];
+        }
+
+        public function refreshPost(string $source, int $postId, array $post): void {
+            $this->refreshed[] = $postId;
+        }
+
+        public function getLinkedFileIds(int $recordId): array {
+            return [100, 101];
+        }
+
+        public function markChecked(int $recordId): void {
+            $this->checked[] = $recordId;
+        }
+    }
+}
+namespace OCA\E621Tags {
+    class E621Service {
+        public function getPost(int $id): array {
+            if ($id === 456) {
+                throw new \RuntimeException('Temporary test failure');
+            }
+            return ['id' => $id, 'change_seq' => 2, 'rating' => 's', 'tags' => ['general' => ['new_tag', 'same_tag']]];
+        }
+    }
+
+    class E6aiService {}
+
+    class Queue {
+        public array $jobs = [];
+
+        public function addFileTagUpdate(int $recordId, int $fileId, array $obsoleteTags = []): void {
+            $this->jobs[] = [$recordId, $fileId, $obsoleteTags];
+        }
+    }
+}
+namespace {
+    require_once __DIR__ . '/../lib/Config.php';
+    require_once __DIR__ . '/../lib/TagSelection.php';
+    require_once __DIR__ . '/../lib/ApiDataUpdateJob.php';
+
+    use OCA\E621Tags\ApiDataUpdateJob;
+    use OCA\E621Tags\Config;
+    use OCA\E621Tags\Db\ApiDataService;
+    use OCA\E621Tags\E621Service;
+    use OCA\E621Tags\E6aiService;
+    use OCA\E621Tags\Queue;
+    use OCA\E621Tags\TagSelection;
+
+    $config = new Config(new class implements \OCP\IConfig {
+        public function getAppValue(string $app, string $key, string $default): string {
+            return $default;
+        }
+    });
+
+    $database = new ApiDataService();
+    $queue = new Queue();
+
+    $job = new class(
+        new class implements \OCP\AppFramework\Utility\ITimeFactory {},
+        new class implements \Psr\Log\LoggerInterface {
+            public function info(string $message): void {}
+            public function warning(string $message): void {}
+        },
+        $database,
+        new E621Service(),
+        new E6aiService(),
+        $config,
+        $queue,
+        new TagSelection($config)
+    ) extends ApiDataUpdateJob {
+        public function execute(): void {
+            $this->run([]);
+        }
+    };
+
+    $job->execute();
+
+    if ($database->refreshed !== [123] || $queue->jobs !== [
+        [1, 100, ['old_tag']],
+        [1, 101, ['old_tag']],
+    ]) {
+        throw new RuntimeException('Each linked file must receive an update with only obsolete tags.');
+    }
+
+    echo "[PASS] Changed post refreshes all linked files\n";
+
+    if ($database->checked !== [2]) {
+        throw new RuntimeException('A failed post must rotate without overwriting its metadata.');
+    }
+
+    echo "[PASS] Failed checks rotate through the schedule\n";
+    echo "API update job test: OK\n";
+}
