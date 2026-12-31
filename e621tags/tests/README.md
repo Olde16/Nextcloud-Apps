@@ -24,6 +24,7 @@ The live e621 API test is intentionally not part of the master run because it pe
 
 ## Individual tests
 
+- `source_paths_test.php` — exact source folders, nested files, and ignoring unrelated folders
 - `filename_parser_test.php` — filename/post-ID extraction, including regression cases such as `DateinameID10293-(1).png`
 - `e621_tag_parser_test.php` — e621 tag groups and rating parsing
 - `e6ai_tag_parser_test.php` — e6AI tag groups, franchise mapping, contributor handling, and rating parsing
