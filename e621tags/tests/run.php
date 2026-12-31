@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 $availableTests = [
     'filename_parser_test.php',
+    'source_paths_test.php',
     'e621_tag_parser_test.php',
     'e6ai_tag_parser_test.php',
     'api_rate_limiter_test.php',

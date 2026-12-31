@@ -4,7 +4,7 @@ A Nextcloud app that automatically applies tags to files based on e621 and e6AI 
 
 ## What it does
 
-The app looks for post IDs in filenames and processes files from the configured e621/e6AI directories.
+The app looks for post IDs in filenames and processes files below the `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB` (e621) and `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB` (e6AI) directories. New files outside these source directories are ignored.
 
 API metadata is stored locally in the app database, including the available API tag groups. This allows stored post data to be reused without requesting the API again for every file operation.
 

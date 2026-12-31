@@ -19,12 +19,6 @@ class BulkScanJob extends TimedJob
 {
     private const INTERVAL = 299;
 
-    private const E621_PATH =
-        '/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB';
-
-    private const E6AI_PATH =
-        '/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB';
-
     private LoggerInterface $logger;
     private IRootFolder $rootFolder;
     private IUserManager $userManager;
@@ -80,7 +74,7 @@ class BulkScanJob extends TimedJob
                 if ($this->config->isE621Enabled()) {
                     $queued += $this->scanFolder(
                         $userFolder,
-                        self::E621_PATH,
+                        SourcePaths::E621,
                         false,
                         $queued,
                         $batchSize,
@@ -94,7 +88,7 @@ class BulkScanJob extends TimedJob
                 if ($this->config->isE6aiEnabled()) {
                     $queued += $this->scanFolder(
                         $userFolder,
-                        self::E6AI_PATH,
+                        SourcePaths::E6AI,
                         true,
                         $queued,
                         $batchSize,
@@ -130,34 +124,12 @@ class BulkScanJob extends TimedJob
                 return 0;
             }
 
-            $queued = 0;
-
-            foreach ($folder->getDirectoryListing() as $node) {
-                if ($alreadyQueued + $queued >= $batchSize) {
-                    break;
-                }
-
-                if ($node instanceof Folder) {
-                    $queued += $this->scanDirectory(
-                        $node,
-                        $isE6ai,
-                        $alreadyQueued + $queued,
-                        $batchSize,
-                    );
-
-                    continue;
-                }
-
-                if (!$node instanceof File) {
-                    continue;
-                }
-
-                if ($this->queueFile($node, $isE6ai)) {
-                    $queued++;
-                }
-            }
-
-            return $queued;
+            return $this->scanDirectory(
+                $folder,
+                $isE6ai,
+                $alreadyQueued,
+                $batchSize,
+            );
         } catch (\Throwable $e) {
             $this->logger->warning(
                 'e621Tags: bulk scan could not scan "' .

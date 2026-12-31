@@ -15,9 +15,6 @@ use Psr\Log\LoggerInterface;
  */
 class FileCreatedListener implements IEventListener
 {
-    private const E621_PATH = '/Furry/Artwork/Unsortiert/TWS_DB/';
-    private const E6AI_PATH = '/Furry/Artwork/Unsortiert/TWS_AI_DB/';
-
     public function __construct(
         private FilenameParser $filenameParser,
         private Queue $queue,
@@ -37,6 +34,13 @@ class FileCreatedListener implements IEventListener
             return;
         }
 
+        $path = $node->getPath();
+        $source = SourcePaths::getSource($path);
+
+        if ($source === null) {
+            return;
+        }
+
         $postId = $this->filenameParser->extractPostId(
             $node->getName()
         );
@@ -44,8 +48,6 @@ class FileCreatedListener implements IEventListener
         if ($postId === null) {
             return;
         }
-
-        $path = $node->getPath();
 
         $this->logger->info(
             'e621Tags: detected post ID ' .
@@ -57,31 +59,14 @@ class FileCreatedListener implements IEventListener
             '"'
         );
 
-        if (str_contains($path, self::E621_PATH)) {
-            $this->logger->info(
-                'e621Tags: matched E621 path for file ' .
-                $node->getId()
-            );
-
+        if ($source === 'e621') {
             $this->queue->addE621($node->getId());
 
             return;
         }
 
-        if (str_contains($path, self::E6AI_PATH)) {
-            $this->logger->info(
-                'e621Tags: matched E6AI path for file ' .
-                $node->getId()
-            );
-
+        if ($source === 'e6ai') {
             $this->queue->addE6ai($node->getId());
-
-            return;
         }
-
-        $this->logger->warning(
-            'e621Tags: no source path matched for file ' .
-            $node->getId()
-        );
     }
 }
