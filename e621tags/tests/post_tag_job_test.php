@@ -76,15 +76,15 @@ namespace {
     require_once __DIR__ . '/../lib/SourcePaths.php';
     require_once __DIR__ . '/../lib/FilenameParser.php';
     require_once __DIR__ . '/../lib/PostTagJob.php';
-    require_once __DIR__ . '/../lib/E621TagJob.php';
-    require_once __DIR__ . '/../lib/E6aiTagJob.php';
+    require_once __DIR__ . '/../lib/TagFromE621.php';
+    require_once __DIR__ . '/../lib/TagFromFloofgens.php';
 
     use OCA\E621Tags\Config;
     use OCA\E621Tags\Db\ApiDataService;
     use OCA\E621Tags\E621Service;
     use OCA\E621Tags\E6aiService;
-    use OCA\E621Tags\E621TagJob;
-    use OCA\E621Tags\E6aiTagJob;
+    use OCA\E621Tags\TagFromE621;
+    use OCA\E621Tags\TagFromFloofgens;
     use OCA\E621Tags\FileTagService;
     use OCA\E621Tags\FilenameParser;
     use OCA\E621Tags\TagSelection;
@@ -118,8 +118,8 @@ namespace {
         $database, new TagSelection($config),
     ];
 
-    $e621 = new E621TagJob(...$dependencies);
-    $e6ai = new E6aiTagJob(...$dependencies);
+    $e621 = new TagFromE621(...$dependencies);
+    $e6ai = new TagFromFloofgens(...$dependencies);
     $run = new ReflectionMethod(\OCA\E621Tags\PostTagJob::class, 'run');
     $run->invoke($e621, ['fileId' => 1]);
     $run->invoke($e6ai, ['fileId' => 2]);

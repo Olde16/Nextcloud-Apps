@@ -18,12 +18,12 @@ class Queue
 
     public function addE621(int $fileId): void
     {
-        $this->addPostJob($fileId, E621TagJob::class, $this->config->isE621Enabled());
+        $this->addPostJob($fileId, TagFromE621::class, $this->config->isE621Enabled());
     }
 
     public function addE6ai(int $fileId): void
     {
-        $this->addPostJob($fileId, E6aiTagJob::class, $this->config->isE6aiEnabled());
+        $this->addPostJob($fileId, TagFromFloofgens::class, $this->config->isE6aiEnabled());
     }
 
     private function addPostJob(int $fileId, string $jobClass, bool $enabled): void
@@ -51,7 +51,7 @@ class Queue
         }
 
         $this->jobList->add(
-            FileTagUpdateJob::class,
+            RefreshFileTags::class,
             [
                 'postRecordId' => $postRecordId,
                 'fileId' => $fileId,

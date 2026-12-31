@@ -36,6 +36,7 @@ The live e621 API test is intentionally not part of the master run because it pe
 - `settings_controller_test.php` — keep, replace, and explicitly clear saved tokens
 - `config_test.php` — configuration getters and batch-size limits
 - `queue_test.php` — queue behavior for enabled/disabled sources and file tag updates
+- `job_rename_test.php` — migration of old job names, preserving arguments and preventing duplicates
 - `file_tag_update_test.php` — shared tag selection, configuration filtering, rating handling, and e6AI group mapping
 - `db_test.php` — basic database write/read integration test
 - `db_refresh_test.php` — `refreshPost()` tag replacement and `markChecked()` behavior

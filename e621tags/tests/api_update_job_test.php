@@ -79,9 +79,9 @@ namespace OCA\E621Tags {
 namespace {
     require_once __DIR__ . '/../lib/Config.php';
     require_once __DIR__ . '/../lib/TagSelection.php';
-    require_once __DIR__ . '/../lib/ApiDataUpdateJob.php';
+    require_once __DIR__ . '/../lib/RefreshStoredPosts.php';
 
-    use OCA\E621Tags\ApiDataUpdateJob;
+    use OCA\E621Tags\RefreshStoredPosts;
     use OCA\E621Tags\Config;
     use OCA\E621Tags\Db\ApiDataService;
     use OCA\E621Tags\E621Service;
@@ -110,7 +110,7 @@ namespace {
         $config,
         $queue,
         new TagSelection($config)
-    ) extends ApiDataUpdateJob {
+    ) extends RefreshStoredPosts {
         public function execute(): void {
             $this->run([]);
         }
@@ -133,7 +133,7 @@ namespace {
 
     echo "[PASS] Failed checks rotate through the schedule\n";
 
-    $hasChanged = new ReflectionMethod(ApiDataUpdateJob::class, 'hasChanged');
+    $hasChanged = new ReflectionMethod(RefreshStoredPosts::class, 'hasChanged');
 
     if (!$hasChanged->invoke($job,
         ['change_seq' => 42, 'updated_at' => '2026-11-01T00:00:00Z'],

@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\E621Tags;
 
-class E621TagJob extends PostTagJob
+/** Compatibility for jobs queued before version 2.0.1. */
+class E621TagJob extends TagFromE621
 {
-    protected function getSource(): string
-    {
-        return 'e621';
-    }
 }

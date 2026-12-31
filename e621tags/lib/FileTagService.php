@@ -29,8 +29,18 @@ class FileTagService
 
     public function hasProcessed(int $fileId): bool
     {
+        return $this->haveAllProcessed([$fileId]);
+    }
+
+    /** @param list<int> $fileIds */
+    public function haveAllProcessed(array $fileIds): bool
+    {
+        if ($fileIds === []) {
+            return true;
+        }
+
         return $this->tagObjectMapper->haveTag(
-            (string)$fileId,
+            array_values(array_unique(array_map('strval', $fileIds))),
             self::OBJECT_TYPE,
             $this->getProcessedTag()->getId(),
         );

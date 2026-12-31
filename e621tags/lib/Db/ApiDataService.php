@@ -292,41 +292,44 @@ class ApiDataService
             $this->validateSource($source);
         }
 
-        $qb = $this->db->getQueryBuilder();
+        // Check never-checked posts first, then the oldest checked posts.
+        // Separate queries avoid a computed ORDER BY and keep NULL ordering portable.
+        $rows = $this->getPostsForUpdateBatch($sources, $limit, true);
+        $remaining = $limit - count($rows);
 
+        if ($remaining > 0) {
+            $rows = array_merge($rows, $this->getPostsForUpdateBatch($sources, $remaining, false));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<string> $sources
+     * @return list<array<string, mixed>>
+     */
+    private function getPostsForUpdateBatch(array $sources, int $limit, bool $unchecked): array
+    {
+        $qb = $this->db->getQueryBuilder();
         $sourceParameters = [];
 
         foreach ($sources as $source) {
-            $sourceParameters[] = $qb->createNamedParameter(
-                $source,
-                IQueryBuilder::PARAM_STR
-            );
+            $sourceParameters[] = $qb->createNamedParameter($source, IQueryBuilder::PARAM_STR);
         }
 
-        // Group by post rather than returning one row per linked file.
-        // This uses the query-builder API available in Nextcloud 35.
-        $columns = [
-            'p.id',
-            'p.source',
-            'p.post_id',
-            'p.updated_at',
-            'p.change_seq',
-            'p.checked_at',
-            'p.rating',
-        ];
+        // An existence check returns one row per post, regardless of how many
+        // files link to it. This subquery contains no external input or parameters.
+        $linkedFiles = $this->db->getQueryBuilder();
+        $linkedFiles->select('f.post_record_id')
+            ->from(self::FILES_TABLE, 'f')
+            ->where($linkedFiles->expr()->eq('f.post_record_id', 'p.id'));
 
-        $qb->select(...$columns)
+        $qb->select('p.id', 'p.source', 'p.post_id', 'p.updated_at', 'p.change_seq', 'p.checked_at', 'p.rating')
             ->from(self::POSTS_TABLE, 'p')
-            ->innerJoin(
-                'p',
-                self::FILES_TABLE,
-                'f',
-                $qb->expr()->eq('f.post_record_id', 'p.id')
-            )
             ->where($qb->expr()->in('p.source', $sourceParameters))
-            ->groupBy(...$columns)
-            ->orderBy($qb->createFunction('CASE WHEN p.checked_at IS NULL THEN 0 ELSE 1 END'), 'ASC')
-            ->addOrderBy('p.checked_at', 'ASC')
+            ->andWhere($unchecked ? $qb->expr()->isNull('p.checked_at') : $qb->expr()->isNotNull('p.checked_at'))
+            ->andWhere('EXISTS (' . $linkedFiles->getSQL() . ')')
+            ->orderBy('p.checked_at', 'ASC')
             ->addOrderBy('p.id', 'ASC')
             ->setMaxResults($limit);
 
