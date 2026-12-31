@@ -303,14 +303,9 @@ class ApiDataService
             );
         }
 
-        // Select unique posts, not one row per linked file. A single post
-        // can be associated with multiple Nextcloud files.
-        $linkedFiles = $this->db->getQueryBuilder();
-        $linkedFiles->select('f.post_record_id')
-            ->from(self::FILES_TABLE, 'f')
-            ->where($linkedFiles->expr()->eq('f.post_record_id', 'p.id'));
-
-        $qb->select(
+        // Group by post rather than returning one row per linked file.
+        // This uses the query-builder API available in Nextcloud 35.
+        $columns = [
             'p.id',
             'p.source',
             'p.post_id',
@@ -318,10 +313,18 @@ class ApiDataService
             'p.change_seq',
             'p.checked_at',
             'p.rating',
-        )
+        ];
+
+        $qb->select(...$columns)
             ->from(self::POSTS_TABLE, 'p')
+            ->innerJoin(
+                'p',
+                self::FILES_TABLE,
+                'f',
+                $qb->expr()->eq('f.post_record_id', 'p.id')
+            )
             ->where($qb->expr()->in('p.source', $sourceParameters))
-            ->andWhere($qb->expr()->exists($linkedFiles))
+            ->groupBy(...$columns)
             ->orderBy($qb->createFunction('CASE WHEN p.checked_at IS NULL THEN 0 ELSE 1 END'), 'ASC')
             ->addOrderBy('p.checked_at', 'ASC')
             ->addOrderBy('p.id', 'ASC')
