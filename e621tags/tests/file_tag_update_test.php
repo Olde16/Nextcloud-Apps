@@ -59,11 +59,12 @@ namespace {
     expectTags($selection->select('e6ai', [
         'general' => ['ai_general'],
         'director' => ['test_director'],
+        'artist' => ['test_director', 'alternate_director'],
         'copyright' => ['test_copyright'],
         'franchise' => ['test_franchise'],
         'meta' => ['test_meta'],
     ], 's'), [
-        'ai_general', 'test_director', 'test_copyright', 'test_franchise',
+        'ai_general', 'test_director', 'alternate_director', 'test_copyright', 'test_franchise',
         'test_meta', 'rating:safe',
     ], 'e6AI franchise mapping');
 

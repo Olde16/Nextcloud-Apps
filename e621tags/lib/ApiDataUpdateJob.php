@@ -192,11 +192,10 @@ class ApiDataUpdateJob extends TimedJob
             $post['change_seq'] ?? null
         );
 
-        if (
-            $storedChangeSeq !== null &&
-            $newChangeSeq !== null
-        ) {
-            return $storedChangeSeq !== $newChangeSeq;
+        $hasComparableSequence = $storedChangeSeq !== null && $newChangeSeq !== null;
+
+        if ($hasComparableSequence && $storedChangeSeq !== $newChangeSeq) {
+            return true;
         }
 
         $storedUpdatedAt = $this->getNullableString(
@@ -214,12 +213,9 @@ class ApiDataUpdateJob extends TimedJob
             return $storedUpdatedAt !== $newUpdatedAt;
         }
 
-        /*
-         * If the API does not provide either comparison value,
-         * we cannot prove that the stored data is still current.
-         * Refreshing is therefore the safer choice.
-         */
-        return true;
+        // Across a provider migration a matching sequence alone does not
+        // override a changed timestamp. If neither value is comparable, refresh.
+        return !$hasComparableSequence;
     }
 
     private function getNullableString(

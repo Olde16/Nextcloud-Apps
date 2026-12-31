@@ -16,7 +16,7 @@ $sources = [
         'artistGroup' => 'artist',
     ],
     'e6ai' => [
-        'label' => 'e6AI',
+        'label' => 'Floofgens',
         'usernameKey' => 'e6ai_username',
         'usernameField' => 'e6aiUsername',
         'tokenKey' => 'e6ai_token_configured',
@@ -29,9 +29,9 @@ $sources = [
 
 <div class="section e621tags-admin">
     <div class="e621tags-header">
-        <h2>Tagging App for e621 & e6AI</h2>
+        <h2>Tagging App for e621 &amp; Floofgens</h2>
         <p>
-            Configure e621 & e6AI tagging and access.
+            Configure e621 &amp; Floofgens tagging and access.
         </p>
     </div>
 
@@ -161,6 +161,9 @@ $sources = [
                             aria-describedby="<?php p($source . '_token_status'); ?>"
                             class="e621tags-input"
                         >
+                        <?php if ($source === 'e6ai') { ?>
+                            <small>Use your Floofgens account and API key, not your former e6AI login.</small>
+                        <?php } ?>
                         <small id="<?php p($source . '_token_status'); ?>">
                             <?php p($_[$settings['tokenKey']]
                                 ? 'Token saved. Leave blank to keep it.'

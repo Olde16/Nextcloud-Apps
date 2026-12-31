@@ -88,10 +88,9 @@ class TagSelection
         if ($source === 'e6ai') {
             return match ($group) {
                 'general' => !$respectSettings || $this->config->isE6aiGeneralEnabled(),
-                'director' => !$respectSettings || $this->config->isE6aiDirectorEnabled(),
+                'director', 'artist' => !$respectSettings || $this->config->isE6aiDirectorEnabled(),
                 'character' => !$respectSettings || $this->config->isE6aiCharacterEnabled(),
-                'copyright' => !$respectSettings || $this->config->isE6aiCopyrightEnabled(),
-                'franchise' => !$respectSettings || $this->config->isE6aiCopyrightEnabled(),
+                'copyright', 'franchise' => !$respectSettings || $this->config->isE6aiCopyrightEnabled(),
                 'species' => !$respectSettings || $this->config->isE6aiSpeciesEnabled(),
                 'invalid' => !$respectSettings || $this->config->isE6aiInvalidEnabled(),
                 'lore' => !$respectSettings || $this->config->isE6aiLoreEnabled(),

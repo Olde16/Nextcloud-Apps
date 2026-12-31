@@ -1,10 +1,10 @@
 # e621 Tags
 
-A Nextcloud app that automatically applies tags to files based on e621 and e6AI post metadata.
+A Nextcloud app that automatically applies tags to files based on e621 and Floofgens (formerly e6AI) post metadata.
 
 ## What it does
 
-The app looks for post IDs in filenames and processes files below the `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB` (e621) and `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB` (e6AI) directories. New files outside these source directories are ignored.
+The app looks for post IDs in filenames and processes files below the `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB` (e621) and `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB` (Floofgens) directories. New files outside these source directories are ignored.
 
 API metadata is stored locally in the app database, including the available API tag groups. This allows stored post data to be reused without requesting the API again for every file operation.
 
@@ -26,14 +26,16 @@ The app can import the following tag groups:
 - Meta
 - Rating
 
-### e6AI
+### Floofgens (formerly e6AI)
+
+Existing `e6ai` database source IDs, jobs, configuration keys and the `TWS_AI_DB` folder are intentionally retained. The app uses the documented [Floofgens API](https://floofgens.net/help/api) with an exact post-ID search and HTTP Basic Auth. Create and use a Floofgens API key; the former e6AI login data is not automatically transferred.
 
 The app can import the following tag groups:
 
 - General
 - Director
 - Character
-- Copyright
+- Franchise (Copyright alias)
 - Species
 - Invalid
 - Lore
@@ -42,7 +44,7 @@ The app can import the following tag groups:
 
 ## Configuration
 
-The app provides an administration page for enabling or disabling e621 and e6AI processing, configuring API credentials, selecting tag groups, and setting the scan batch size. Existing API tokens are not returned in the settings form; leave the token field empty to retain it, or select the clear option to remove it.
+The app provides an administration page for enabling or disabling e621 and Floofgens processing, configuring API credentials, selecting tag groups, and setting the scan batch size. Existing API tokens are not returned in the settings form; leave the token field empty to retain it, or select the clear option to remove it.
 
 ## Marker tag
 

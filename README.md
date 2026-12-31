@@ -8,7 +8,7 @@ This repository is intended as a home for multiple independent Nextcloud apps. E
 
 | App | Description | Version |
 | --- | --- | --- |
-| [e621 Tags](./e621tags) | Automatically tags files using e621 and e6AI metadata extracted from post IDs in filenames. | 1.6.0 |
+| [e621 Tags](./e621tags) | Automatically tags files using e621 and Floofgens (formerly e6AI) metadata extracted from post IDs in filenames. | 2.0.0 |
 
 More apps will be added here over time.
 
@@ -16,7 +16,7 @@ More apps will be added here over time.
 
 ```text
 Nextcloud-Apps/
-├── e621tags/       # e621 / e6AI tagging app
+├── e621tags/       # e621 / Floofgens tagging app
 ├── LICENSE         # GNU AGPL-3.0-or-later
 └── README.md       # Repository overview
 ```

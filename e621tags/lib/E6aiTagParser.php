@@ -26,14 +26,14 @@ class E6aiTagParser
         $tags = $post['tags'];
 
         return [
-            'general' => $this->getTagGroup($tags, 'general'),
-            'director' => $this->getTagGroup($tags, 'director'),
-            'character' => $this->getTagGroup($tags, 'character'),
-            'copyright' => $this->getTagGroup($tags, 'franchise'),
-            'species' => $this->getTagGroup($tags, 'species'),
-            'invalid' => $this->getTagGroup($tags, 'invalid'),
-            'lore' => $this->getTagGroup($tags, 'lore'),
-            'meta' => $this->getTagGroup($tags, 'meta'),
+            'general' => $this->getTagGroups($tags, 'general'),
+            'director' => $this->getTagGroups($tags, 'director', 'artist'),
+            'character' => $this->getTagGroups($tags, 'character'),
+            'copyright' => $this->getTagGroups($tags, 'franchise', 'copyright'),
+            'species' => $this->getTagGroups($tags, 'species'),
+            'invalid' => $this->getTagGroups($tags, 'invalid'),
+            'lore' => $this->getTagGroups($tags, 'lore'),
+            'meta' => $this->getTagGroups($tags, 'meta'),
         ];
     }
 
@@ -53,22 +53,16 @@ class E6aiTagParser
      * @param array<string, mixed> $tags
      * @return list<string>
      */
-    private function getTagGroup(
-        array $tags,
-        string $group,
-    ): array {
-        if (
-            !isset($tags[$group]) ||
-            !is_array($tags[$group])
-        ) {
-            return [];
+    private function getTagGroups(array $tags, string ...$groups): array
+    {
+        $result = [];
+
+        foreach ($groups as $group) {
+            if (isset($tags[$group]) && is_array($tags[$group])) {
+                $result = array_merge($result, array_filter($tags[$group], 'is_string'));
+            }
         }
 
-        return array_values(
-            array_filter(
-                $tags[$group],
-                'is_string'
-            )
-        );
+        return array_values(array_unique($result));
     }
 }

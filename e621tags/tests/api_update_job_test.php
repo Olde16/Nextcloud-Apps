@@ -132,5 +132,20 @@ namespace {
     }
 
     echo "[PASS] Failed checks rotate through the schedule\n";
+
+    $hasChanged = new ReflectionMethod(ApiDataUpdateJob::class, 'hasChanged');
+
+    if (!$hasChanged->invoke($job,
+        ['change_seq' => 42, 'updated_at' => '2026-11-01T00:00:00Z'],
+        ['change_seq' => 42, 'updated_at' => '2026-12-01T00:00:00Z'],
+    )) {
+        throw new RuntimeException('An identical sequence must not hide a changed provider timestamp.');
+    }
+
+    if ($hasChanged->invoke($job, ['change_seq' => 42], ['change_seq' => 42])) {
+        throw new RuntimeException('Matching sequences are sufficient when timestamps are unavailable.');
+    }
+
+    echo "[PASS] Provider migration timestamp comparison\n";
     echo "API update job test: OK\n";
 }
