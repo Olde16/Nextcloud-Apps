@@ -26,6 +26,7 @@ $availableTests = [
     'api_client_test.php',
     'api_update_job_test.php',
     'post_tag_job_test.php',
+    'scan_source_folders_test.php',
     'config_test.php',
     'settings_controller_test.php',
     'queue_test.php',
