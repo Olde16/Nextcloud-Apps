@@ -19,9 +19,10 @@ class ScanSourceFolders extends TimedJob
 {
     private const INTERVAL = 299;
     private const MARKER_BATCH_SIZE = 100;
+    private const MAX_SEEN_FILES = 50000;
 
-    /** @var array<int, true> */
-    private array $checkedInvalidFiles = [];
+    /** @var array<string, true> */
+    private array $seenFiles = [];
 
     private LoggerInterface $logger;
     private IRootFolder $rootFolder;
@@ -54,8 +55,13 @@ class ScanSourceFolders extends TimedJob
 
     protected function run($arguments): void
     {
-        $this->checkedInvalidFiles = [];
+        $this->seenFiles = [];
         $queued = 0;
+
+        if (!$this->config->isE621Enabled() && !$this->config->isE6aiEnabled()) {
+            return;
+        }
+
         $batchSize = $this->config->getBatchSize();
 
         $this->logger->info(
@@ -63,46 +69,34 @@ class ScanSourceFolders extends TimedJob
             $batchSize
         );
 
-        $this->userManager->callForAllUsers(
-            function (IUser $user) use (
-                &$queued,
-                $batchSize,
-            ): bool {
-                if ($queued >= $batchSize) {
-                    return false;
-                }
+        $sources = [
+            'e621' => SourcePaths::E621,
+            'e6ai' => SourcePaths::E6AI,
+        ];
 
-                $userFolder = $this->rootFolder->getUserFolder(
-                    $user->getUID()
-                );
-
-                if ($this->config->isE621Enabled()) {
-                    $queued += $this->scanFolder(
-                        $userFolder,
-                        SourcePaths::E621,
-                        'e621',
-                        $queued,
-                        $batchSize,
-                    );
-                }
-
-                if ($queued >= $batchSize) {
-                    return false;
-                }
-
-                if ($this->config->isE6aiEnabled()) {
-                    $queued += $this->scanFolder(
-                        $userFolder,
-                        SourcePaths::E6AI,
-                        'e6ai',
-                        $queued,
-                        $batchSize,
-                    );
-                }
-
-                return $queued < $batchSize;
+        $this->userManager->callForAllUsers(function (IUser $user) use (&$queued, $batchSize, $sources): bool {
+            if ($queued >= $batchSize) {
+                return false;
             }
-        );
+
+            try {
+                $userFolder = $this->rootFolder->getUserFolder($user->getUID());
+
+                foreach ($sources as $source => $path) {
+                    if ($queued >= $batchSize) {
+                        break;
+                    }
+
+                    if ($this->config->isSourceEnabled($source)) {
+                        $this->scanFolder($userFolder, $path, $source, $queued, $batchSize);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('e621Tags: could not scan user folder: ' . $e->getMessage());
+            }
+
+            return $queued < $batchSize;
+        });
 
         $this->logger->info(
             'e621Tags: bulk scan finished, queued ' .
@@ -115,55 +109,34 @@ class ScanSourceFolders extends TimedJob
         Folder $userFolder,
         string $path,
         string $source,
-        int $alreadyQueued,
+        int &$queued,
         int $batchSize,
-    ): int {
-        if ($alreadyQueued >= $batchSize) {
-            return 0;
-        }
-
+    ): void {
         try {
             $folder = $userFolder->get($path);
 
-            if (!$folder instanceof Folder) {
-                return 0;
+            if ($folder instanceof Folder) {
+                $this->scanDirectory($folder, $source, $queued, $batchSize);
             }
-
-            return $this->scanDirectory(
-                $folder,
-                $source,
-                $alreadyQueued,
-                $batchSize,
-            );
         } catch (NotFoundException) {
             // Not every user has these shared source folders mounted.
-            return 0;
         } catch (\Throwable $e) {
-            $this->logger->warning(
-                'e621Tags: bulk scan could not scan "' .
-                $path .
-                '": ' .
-                $e->getMessage()
-            );
-
-            return 0;
+            $this->logger->warning('e621Tags: bulk scan could not scan "' . $path . '": ' . $e->getMessage());
         }
     }
 
     private function scanDirectory(
         Folder $folder,
         string $source,
-        int $alreadyQueued,
+        int &$queued,
         int $batchSize,
-    ): int {
-        if ($alreadyQueued >= $batchSize) {
-            return 0;
+    ): void {
+        if ($queued >= $batchSize) {
+            return;
         }
 
-        $queued = 0;
-
         foreach (array_chunk($folder->getDirectoryListing(), self::MARKER_BATCH_SIZE) as $nodes) {
-            if ($alreadyQueued + $queued >= $batchSize) {
+            if ($queued >= $batchSize) {
                 break;
             }
 
@@ -175,48 +148,45 @@ class ScanSourceFolders extends TimedJob
                 }
 
                 $fileId = $node->getId();
+                // Do not skip entire mounts: different users may see different
+                // children. Deduplicate only files already visible in this run.
+                $key = $source . ':' . $fileId;
+
+                if (isset($this->seenFiles[$key])) {
+                    continue;
+                }
+
+                // Bound memory use for especially large libraries.
+                if (count($this->seenFiles) < self::MAX_SEEN_FILES) {
+                    $this->seenFiles[$key] = true;
+                }
 
                 if ($this->filenameParser->extractPostId($node->getName()) !== null) {
                     $candidates[$index] = $fileId;
-                } elseif (!isset($this->checkedInvalidFiles[$fileId])) {
-                    // Shared folders may be visible through multiple user mounts.
-                    $this->checkedInvalidFiles[$fileId] = true;
-                    // An existing processed marker says nothing about the current filename.
+                } else {
                     $this->fileIssues->reportInvalidFilename($node);
                 }
             }
 
             // Most files are already tagged. Check their markers in one query.
-            $allProcessed = $this->fileTagService->haveAllProcessed(array_values($candidates));
+            $unprocessed = array_fill_keys(
+                $this->fileTagService->getUnprocessedFileIds(array_values($candidates)),
+                true,
+            );
 
             foreach ($nodes as $index => $node) {
-                if ($alreadyQueued + $queued >= $batchSize) {
-                    return $queued;
+                if ($queued >= $batchSize) {
+                    return;
                 }
 
                 if ($node instanceof Folder) {
-                    $queued += $this->scanDirectory(
-                        $node,
-                        $source,
-                        $alreadyQueued + $queued,
-                        $batchSize,
-                    );
-                } elseif (!$allProcessed && isset($candidates[$index]) && $node instanceof File) {
-                    if ($this->queueFile($node, $source)) {
+                    $this->scanDirectory($node, $source, $queued, $batchSize);
+                } elseif (isset($candidates[$index], $unprocessed[$candidates[$index]])) {
+                    if ($this->queue->addSourceFile($source, $candidates[$index])) {
                         $queued++;
                     }
                 }
             }
         }
-
-        return $queued;
-    }
-
-    private function queueFile(File $file, string $source): bool
-    {
-        $fileId = $file->getId();
-
-        return !$this->fileTagService->hasProcessed($fileId) &&
-            $this->queue->addSourceFile($source, $fileId);
     }
 }

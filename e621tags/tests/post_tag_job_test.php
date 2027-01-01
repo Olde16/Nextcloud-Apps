@@ -37,9 +37,11 @@ namespace Psr\Log {
 namespace OCA\E621Tags\Db {
     class ApiDataService {
         public array $links = [];
+        public array $removedOldLinks = [];
+        public bool $refreshed = false;
 
         public function findPostBySourceAndPostId(string $source, int $postId): ?array {
-            return $source === 'e621' && $postId === 123 ? ['id' => 1, 'rating' => 's'] : null;
+            return $source === 'e621' && $postId === 123 ? ['id' => 1, 'source' => 'e621', 'post_id' => 123, 'rating' => 's', 'change_seq' => 1] : null;
         }
         public function linkFile(int $recordId, int $fileId): void {
             $this->links[] = [$recordId, $fileId];
@@ -48,8 +50,15 @@ namespace OCA\E621Tags\Db {
             return $recordId === 1 ? ['source' => 'e621', 'post_id' => 123, 'rating' => 's'] : null;
         }
         public function getTags(int $recordId): array {
-            return $recordId === 1 ? ['general' => ['sample']] : ['franchise' => ['series']];
+            return $recordId === 1 ? ['general' => [$this->refreshed ? 'fresh' : 'sample']] : ['franchise' => ['series']];
         }
+        public function getLinkedPostsForFile(int $fileId): array {
+            return [['id' => 2, 'source' => 'e6ai', 'rating' => 's'], ['id' => 1, 'source' => 'e621', 'rating' => 's']];
+        }
+        public function removeOtherFileLinks(int $fileId, int $recordId): void { $this->removedOldLinks[] = [$fileId, $recordId]; }
+        public function refreshPost(string $source, int $postId, array $post): void { $this->refreshed = true; }
+        public function getLinkedFileIds(int $recordId): array { return [1, 13]; }
+        public function markChecked(int $recordId): void {}
         public function savePost(string $source, int $fileId, int $postId, array $post): int {
             $this->links[] = [2, $fileId];
             return 2;
@@ -70,16 +79,26 @@ namespace OCA\E621Tags\Db {
             return true;
         }
 
+        public function find(int $fileId): ?array { return $this->issues[$fileId] ?? null; }
+        public static function revision(array $issue): string { return hash('sha256', json_encode($issue)); }
         public function remove(int $fileId): void {
             unset($this->issues[$fileId]);
         }
     }
 }
 namespace OCA\E621Tags {
+    class Queue {
+        public array $jobs = [];
+        public function addFileTagUpdate(int $recordId, int $fileId, array $obsoleteTags): void { $this->jobs[] = [$recordId, $fileId, $obsoleteTags]; }
+    }
     class E621Service {
+        public bool $allowFresh = false;
         public function getPost(int $id): array {
             if ($id === 5) {
                 throw new PostNotFoundException('HTTP 404');
+            }
+            if ($id === 123 && $this->allowFresh) {
+                return ['id' => 123, 'change_seq' => 2, 'rating' => 's', 'tags' => ['general' => ['fresh']]];
             }
             throw new \RuntimeException('Cached post must not require another request.');
         }
@@ -110,6 +129,7 @@ namespace {
     require_once __DIR__ . '/../lib/SourceFiles.php';
     require_once __DIR__ . '/../lib/PostLookupService.php';
     require_once __DIR__ . '/../lib/FileIssueService.php';
+    require_once __DIR__ . '/../lib/StoredPostUpdater.php';
     require_once __DIR__ . '/../lib/PostTagJob.php';
     require_once __DIR__ . '/../lib/RefreshFileTags.php';
     require_once __DIR__ . '/../lib/TagFromE621.php';
@@ -129,6 +149,8 @@ namespace {
     use OCA\E621Tags\FileIssueService;
     use OCA\E621Tags\Db\FileIssueRepository;
     use OCA\E621Tags\TagSelection;
+    use OCA\E621Tags\StoredPostUpdater;
+    use OCA\E621Tags\Queue;
     use OCP\Files\File;
 
     $config = new Config(new class implements \OCP\IConfig {
@@ -154,6 +176,7 @@ namespace {
                 10 => [new File($root . 'TWS_AI_DB/123.jpg', 10)],
                 11 => [new File($root . ($this->lookups[11] === 1 ? 'TWS_AI_DB/456.jpg' : 'sorted/456.jpg'), 11)],
                 12 => [new File($root . ($this->lookups[12] === 1 ? 'TWS_DB/5.jpg' : 'sorted/5.jpg'), 12)],
+                13 => [new File($root . 'TWS_DB/123.jpg', 13)],
                 default => [],
             };
         }
@@ -174,11 +197,14 @@ namespace {
     $issueRepository = new FileIssueRepository();
     $sourceFiles = new SourceFiles($folder, new FilenameParser());
     $fileIssues = new FileIssueService($issueRepository, new FilenameParser(), $sourceFiles, $logger);
+    $api = new E621Service();
+    $queue = new Queue();
     $dependencies = [
         new class implements \OCP\AppFramework\Utility\ITimeFactory {},
         $logger,
-        $sourceFiles, $tags, $fileIssues, new PostLookupService(new E621Service(), new E6aiService()),
+        $sourceFiles, $tags, $fileIssues, new PostLookupService($api, new E6aiService()),
         $database, new TagSelection($config),
+        new StoredPostUpdater($database, $queue, new TagSelection($config)),
     ];
 
     $e621 = new TagFromE621(...$dependencies);
@@ -248,5 +274,28 @@ namespace {
     }
 
     echo "[PASS] File tag refresh ignores other sources, moved files and changed filenames\n";
+    // A formerly processed file with a corrected name must use a fresh request.
+    $tags->processed[] = 13;
+    $issueRepository->issues[13] = ['e621', FileIssueRepository::INVALID_FILENAME, null, '/old/name.jpg'];
+    $revision = FileIssueRepository::revision($issueRepository->issues[13]);
+    $run->invoke($e621, ['fileId' => 13, 'postId' => 123, 'recheckRevision' => str_repeat('0', 64)]);
+    if ($database->refreshed || !isset($issueRepository->issues[13])) {
+        throw new RuntimeException('Stale recheck must not touch the file.');
+    }
+
+    $api->allowFresh = true;
+    $run->invoke($e621, ['fileId' => 13, 'postId' => 123, 'recheckRevision' => $revision]);
+    if (!$database->refreshed || isset($issueRepository->issues[13]) ||
+        $tags->replaced[13] !== [['fresh', 'rating:safe'], ['sample', 'series', 'rating:safe']] ||
+        $database->removedOldLinks !== [[13, 1]] || $queue->jobs !== [[1, 1, ['sample']]]) {
+        throw new RuntimeException('Recheck must verify a cached post, correct the selected file and retain other updates.');
+    }
+
+    $run->invoke($e621, ['fileId' => 7, 'postId' => 5, 'recheckRevision' => FileIssueRepository::revision($issueRepository->issues[7])]);
+    if (!isset($issueRepository->issues[7])) {
+        throw new RuntimeException('Still missing posts must stay in the issue list.');
+    }
+
+    echo "[PASS] Manual recheck verifies fresh metadata, bypasses the marker, and retains genuine issues\n";
     echo "Post tag job test: OK\n";
 }

@@ -279,6 +279,7 @@ class ApiDataService
     public function getPostsForUpdate(
         array $sources,
         int $limit,
+        ?DateTimeImmutable $checkedBefore = null,
     ): array {
         if ($sources === []) {
             return [];
@@ -298,7 +299,7 @@ class ApiDataService
         $remaining = $limit - count($rows);
 
         if ($remaining > 0) {
-            $rows = array_merge($rows, $this->getPostsForUpdateBatch($sources, $remaining, false));
+            $rows = array_merge($rows, $this->getPostsForUpdateBatch($sources, $remaining, false, $checkedBefore));
         }
 
         return $rows;
@@ -308,7 +309,7 @@ class ApiDataService
      * @param list<string> $sources
      * @return list<array<string, mixed>>
      */
-    private function getPostsForUpdateBatch(array $sources, int $limit, bool $unchecked): array
+    private function getPostsForUpdateBatch(array $sources, int $limit, bool $unchecked, ?DateTimeImmutable $checkedBefore = null): array
     {
         $qb = $this->db->getQueryBuilder();
         $sourceParameters = [];
@@ -332,6 +333,13 @@ class ApiDataService
             ->orderBy('p.checked_at', 'ASC')
             ->addOrderBy('p.id', 'ASC')
             ->setMaxResults($limit);
+
+        if (!$unchecked && $checkedBefore !== null) {
+            $qb->andWhere($qb->expr()->lte(
+                'p.checked_at',
+                $qb->createNamedParameter($checkedBefore->format('Y-m-d H:i:s'), IQueryBuilder::PARAM_STR),
+            ));
+        }
 
         $result = $qb->executeQuery();
         $rows = [];
@@ -523,6 +531,35 @@ class ApiDataService
         }
 
         return $row;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function getLinkedPostsForFile(int $fileId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('p.id', 'p.source', 'p.rating')
+            ->from(self::FILES_TABLE, 'f')
+            ->innerJoin('f', self::POSTS_TABLE, 'p', $qb->expr()->eq('f.post_record_id', 'p.id'))
+            ->where($qb->expr()->eq('f.file_id', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        $rows = [];
+
+        while ($row = $result->fetchAssociative()) {
+            $rows[] = $row;
+        }
+
+        $result->closeCursor();
+        return $rows;
+    }
+
+    /** Replace stale associations only for a successfully rechecked file. */
+    public function removeOtherFileLinks(int $fileId, int $postRecordId): void
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete(self::FILES_TABLE)
+            ->where($qb->expr()->eq('file_id', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->neq('post_record_id', $qb->createNamedParameter($postRecordId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
     }
 
     /**

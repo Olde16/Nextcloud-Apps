@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\E621Tags;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use OCA\E621Tags\Db\ApiDataService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -14,6 +16,7 @@ class RefreshStoredPosts extends TimedJob
     private const INTERVAL = 599;
     private const MAX_POSTS_PER_RUN = 100;
     private const RUN_BUDGET_SECONDS = 240;
+    private const MIN_CHECK_INTERVAL_SECONDS = 3600;
 
     public function __construct(
         ITimeFactory $time,
@@ -21,8 +24,7 @@ class RefreshStoredPosts extends TimedJob
         private ApiDataService $apiDataService,
         private PostLookupService $postLookup,
         private Config $config,
-        private Queue $queue,
-        private TagSelection $tagSelection,
+        private StoredPostUpdater $postUpdater,
         private FileIssueService $fileIssues,
     ) {
         parent::__construct($time);
@@ -55,6 +57,8 @@ class RefreshStoredPosts extends TimedJob
         $records = $this->apiDataService->getPostsForUpdate(
             $sources,
             self::MAX_POSTS_PER_RUN,
+            (new DateTimeImmutable('now', new DateTimeZone('UTC')))
+                ->modify('-' . self::MIN_CHECK_INTERVAL_SECONDS . ' seconds'),
         );
 
         if ($records === []) {
@@ -90,48 +94,13 @@ class RefreshStoredPosts extends TimedJob
             try {
                 $post = $this->postLookup->getPost($source, $postId);
 
-                $reachablePosts[$source][] = $postId;
-
-                if ($this->hasChanged($record, $post)) {
-                    $oldTags = $this->tagSelection->select(
-                        $source,
-                        $this->apiDataService->getTags($recordId),
-                        is_string($record['rating'] ?? null) ? $record['rating'] : null,
-                        false,
-                    );
-
-                    $this->apiDataService->refreshPost($source, $postId, $post);
-
-                    $newTags = $this->tagSelection->select(
-                        $source,
-                        $this->apiDataService->getTags($recordId),
-                        is_string($post['rating'] ?? null) ? $post['rating'] : null,
-                    );
-                    $obsoleteTags = array_values(array_diff($oldTags, $newTags));
-
-                    foreach ($this->apiDataService->getLinkedFileIds($recordId) as $fileId) {
-                        $this->queue->addFileTagUpdate($recordId, $fileId, $obsoleteTags);
-                    }
-
+                if ($this->postUpdater->update($record, $post) !== null) {
                     $updated++;
-
-                    $this->logger->info(
-                        'e621Tags: updated stored ' . $source . ' post ' . $postId
-                    );
                 } else {
-                    $this->apiDataService->markChecked(
-                        $recordId
-                    );
-
                     $checked++;
-
-                    $this->logger->info(
-                        'e621Tags: checked unchanged ' .
-                        $source .
-                        ' post ' .
-                        $postId
-                    );
                 }
+
+                $reachablePosts[$source][] = $postId;
             } catch (PostNotFoundException $e) {
                 $failed++;
                 $this->fileIssues->reportMissingPost($source, $postId, $this->apiDataService->getLinkedFileIds($recordId));
@@ -164,75 +133,5 @@ class RefreshStoredPosts extends TimedJob
             ', failed ' .
             $failed
         );
-    }
-
-    /**
-     * @param array<string, mixed> $record
-     * @param array<string, mixed> $post
-     */
-    private function hasChanged(
-        array $record,
-        array $post,
-    ): bool {
-        $storedChangeSeq = $this->getNullableInt(
-            $record['change_seq'] ?? null
-        );
-
-        $newChangeSeq = $this->getNullableInt(
-            $post['change_seq'] ?? null
-        );
-
-        $hasComparableSequence = $storedChangeSeq !== null && $newChangeSeq !== null;
-
-        if ($hasComparableSequence && $storedChangeSeq !== $newChangeSeq) {
-            return true;
-        }
-
-        $storedUpdatedAt = $this->getNullableString(
-            $record['updated_at'] ?? null
-        );
-
-        $newUpdatedAt = $this->getNullableString(
-            $post['updated_at'] ?? null
-        );
-
-        if (
-            $storedUpdatedAt !== null &&
-            $newUpdatedAt !== null
-        ) {
-            return $storedUpdatedAt !== $newUpdatedAt;
-        }
-
-        // Across a provider migration a matching sequence alone does not
-        // override a changed timestamp. If neither value is comparable, refresh.
-        return !$hasComparableSequence;
-    }
-
-    private function getNullableString(
-        mixed $value,
-    ): ?string {
-        if ($value === null) {
-            return null;
-        }
-
-        if (!is_scalar($value)) {
-            return null;
-        }
-
-        return (string)$value;
-    }
-
-    private function getNullableInt(
-        mixed $value,
-    ): ?int {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        if (!is_numeric($value)) {
-            return null;
-        }
-
-        return (int)$value;
     }
 }

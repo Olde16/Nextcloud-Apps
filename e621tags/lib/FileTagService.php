@@ -46,6 +46,30 @@ class FileTagService
         );
     }
 
+    /**
+     * Return only unprocessed files. The all-processed fast path avoids
+     * loading tag assignments; a mixed batch requires just one extra lookup.
+     *
+     * @param list<int> $fileIds
+     * @return list<int>
+     */
+    public function getUnprocessedFileIds(array $fileIds): array
+    {
+        if ($this->haveAllProcessed($fileIds)) {
+            return [];
+        }
+
+        $marker = $this->getProcessedTag()->getId();
+        $assignments = $this->tagObjectMapper->getTagIdsForObjects(
+            array_values(array_unique(array_map('strval', $fileIds))),
+            self::OBJECT_TYPE,
+        );
+
+        return array_values(array_filter($fileIds, static fn(int $id): bool =>
+            !in_array($marker, $assignments[(string)$id] ?? [], true)
+        ));
+    }
+
     /** @param list<string> $tags */
     public function addTags(int $fileId, array $tags): void
     {

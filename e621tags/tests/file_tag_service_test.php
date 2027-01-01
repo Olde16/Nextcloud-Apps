@@ -102,6 +102,7 @@ namespace {
         public array $assigned = [];
 
         public int $markerChecks = 0;
+        public int $assignmentLookups = 0;
 
         public function haveTag(string|array $files, string $type, string $id): bool
         {
@@ -125,6 +126,7 @@ namespace {
 
         public function getTagIdsForObjects(array $files, string $type): array
         {
+            $this->assignmentLookups++;
             return $this->assigned;
         }
 
@@ -167,6 +169,10 @@ namespace {
     check($service->haveAllProcessed([]) && $mapper->markerChecks === 0, 'Empty marker batch needs no query');
     check($service->haveAllProcessed([42, 43, 42]) && $mapper->markerChecks === 1, 'Processed marker batch uses one lookup');
     check(!$service->haveAllProcessed([42, 44]), 'Mixed marker batch identifies unprocessed files');
+
+    check($service->getUnprocessedFileIds([42, 43]) === [] && $mapper->assignmentLookups === 0, 'All-processed batch avoids fetching assignments');
+    check($service->getUnprocessedFileIds([42, 43, 44, 45]) === [44, 45] && $mapper->assignmentLookups === 1,
+        'Mixed batch uses one assignment lookup for all unprocessed files');
 
     $service->replaceTags(42, ['new_tag', 'existing_tag', 'protected_tag'], ['old_tag', 'missing_tag']);
     check(!in_array('2', $mapper->assigned['42'], true), 'Obsolete API tag removed');

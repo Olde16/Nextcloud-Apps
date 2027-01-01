@@ -49,20 +49,13 @@ namespace OCA\E621Tags {
         public function getBatchSize(): int { return 30; }
         public function isE621Enabled(): bool { return true; }
         public function isE6aiEnabled(): bool { return true; }
+        public function isSourceEnabled(string $source): bool { return true; }
     }
     class FileTagService {
         public array $checked = [];
-        public function hasProcessed(int $id): bool {
-            $this->checked[] = $id;
-            return in_array($id, [11, 12, 14], true);
-        }
-        public function haveAllProcessed(array $ids): bool {
-            foreach ($ids as $id) {
-                if (!$this->hasProcessed($id)) {
-                    return false;
-                }
-            }
-            return true;
+        public function getUnprocessedFileIds(array $ids): array {
+            $this->checked = array_merge($this->checked, $ids);
+            return array_values(array_diff($ids, [11, 12, 14]));
         }
     }
     class FileIssueService {
@@ -135,6 +128,7 @@ namespace {
                         new File(11, $source . '/123456.jpg'),
                         new File(12, $source . '/artist3d.jpg'),
                         new File(13, $source . '/456789.jpg'),
+                        ...($uid === 'bob' ? [new File(16, $source . '/987654.jpg')] : []),
                     ]),
                     SourcePaths::E6AI => new Folder([
                         new File(14, $ai . '/character_name-3.png'),
@@ -170,8 +164,9 @@ namespace {
     $job->execute();
 
     check($issues->reported === [12, 14, 15], 'Invalid filenames are reported regardless of their processed marker and once per shared file');
-    check($jobList->queued === [13], 'Only valid unprocessed files are queued');
+    check($jobList->queued === [13, 16], 'Only valid unprocessed files are queued');
     check(array_intersect([12, 14, 15], $tags->checked) === [], 'Rejected files need no marker database lookup');
+    check($tags->checked === [11, 13, 16], 'Shared files are checked once but later mounts can expose additional files');
 
     $job->execute();
     check($issues->reported === [12, 14, 15, 12, 14, 15], 'A new scan detects issues again; persistent deduplication belongs to the issue repository');

@@ -172,5 +172,14 @@ namespace {
     }
 
     echo "[PASS] Invalid file tag update arguments\n";
+    $config->e621Enabled = true;
+    $revision = str_repeat('a', 64);
+    if (!$queue->addRecheck('e621', 101, 123, $revision) ||
+        $queue->addRecheck('e621', 101, 123, $revision) ||
+        $jobs->jobs[3]['arguments'] !== ['fileId' => 101, 'postId' => 123, 'recheckRevision' => $revision]) {
+        throw new RuntimeException('Manual rechecks must preserve the selection and deduplicate jobs.');
+    }
+
+    echo "[PASS] Manual rechecks use the existing source job with a revision\n";
     echo "Queue test: OK\n";
 }

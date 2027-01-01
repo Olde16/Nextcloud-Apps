@@ -10,7 +10,7 @@ use RuntimeException;
 
 class ApiClient
 {
-    private const USER_AGENT = 'Nextcloud-e621Tags/2.1.2';
+    private const USER_AGENT = 'Nextcloud-e621Tags/2.2.0';
     private const MAX_ATTEMPTS = 4;
 
     public function __construct(
