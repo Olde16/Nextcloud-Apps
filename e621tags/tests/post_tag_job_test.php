@@ -29,7 +29,7 @@ namespace OCP\Files {
 }
 namespace Psr\Log {
     interface LoggerInterface {
-        public function info(string $message): void;
+        public function info(string $message, array $context = []): void;
         public function error(string $message, array $context = []): void;
         public function warning(string $message, array $context = []): void;
     }
@@ -43,6 +43,9 @@ namespace OCA\E621Tags\Db {
         }
         public function linkFile(int $recordId, int $fileId): void {
             $this->links[] = [$recordId, $fileId];
+        }
+        public function findPostByRecordId(int $recordId): ?array {
+            return $recordId === 1 ? ['source' => 'e621', 'post_id' => 123, 'rating' => 's'] : null;
         }
         public function getTags(int $recordId): array {
             return $recordId === 1 ? ['general' => ['sample']] : ['franchise' => ['series']];
@@ -89,8 +92,12 @@ namespace OCA\E621Tags {
     class FileTagService {
         public array $applied = [];
         public array $processed = [];
+        public array $replaced = [];
         public function hasProcessed(int $id): bool { return in_array($id, $this->processed, true); }
         public function addTags(int $id, array $tags): void { $this->applied[$id] = $tags; }
+        public function replaceTags(int $id, array $tags, array $obsoleteTags): void {
+            $this->replaced[$id] = [$tags, $obsoleteTags];
+        }
         public function markProcessed(int $id): void { $this->processed[] = $id; }
     }
 }
@@ -100,12 +107,18 @@ namespace {
     require_once __DIR__ . '/../lib/SourcePaths.php';
     require_once __DIR__ . '/../lib/FilenameParser.php';
     require_once __DIR__ . '/../lib/PostNotFoundException.php';
+    require_once __DIR__ . '/../lib/SourceFiles.php';
+    require_once __DIR__ . '/../lib/PostLookupService.php';
     require_once __DIR__ . '/../lib/FileIssueService.php';
     require_once __DIR__ . '/../lib/PostTagJob.php';
+    require_once __DIR__ . '/../lib/RefreshFileTags.php';
     require_once __DIR__ . '/../lib/TagFromE621.php';
     require_once __DIR__ . '/../lib/TagFromFloofgens.php';
 
     use OCA\E621Tags\Config;
+    use OCA\E621Tags\SourceFiles;
+    use OCA\E621Tags\PostLookupService;
+    use OCA\E621Tags\RefreshFileTags;
     use OCA\E621Tags\Db\ApiDataService;
     use OCA\E621Tags\E621Service;
     use OCA\E621Tags\E6aiService;
@@ -124,16 +137,23 @@ namespace {
         }
     });
     $folder = new class implements \OCP\Files\IRootFolder {
+        private array $lookups = [];
         public function getById(int $id): array {
+            $this->lookups[$id] = ($this->lookups[$id] ?? 0) + 1;
             $root = '/test/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/';
             return match ($id) {
-                1 => [new File($root . 'TWS_DB/123.jpg')],
-                2 => [new File($root . 'TWS_AI_DB/456.jpg')],
-                3 => [new File($root . 'sorted/789.jpg')],
+                1 => [new File($root . 'TWS_DB/123.jpg', 1)],
+                2 => [new File($root . 'TWS_AI_DB/456.jpg', 2)],
+                3 => [new File($root . 'sorted/789.jpg', 3)],
                 4 => [new File($root . 'TWS_DB/character_name-3.jpg', 4)],
-                5 => [new File($root . 'sorted/character_name-3.jpg')],
+                5 => [new File($root . 'sorted/character_name-3.jpg', 5)],
                 6 => [new File($root . 'TWS_AI_DB/artist3d.jpg', 6)],
                 7 => [new File($root . 'TWS_DB/5.jpg', 7)],
+                8 => [new File($root . 'TWS_DB/456.jpg', 8)],
+                9 => [new File($root . 'sorted/123.jpg', 9), new File($root . 'TWS_DB/123.jpg', 9)],
+                10 => [new File($root . 'TWS_AI_DB/123.jpg', 10)],
+                11 => [new File($root . ($this->lookups[11] === 1 ? 'TWS_AI_DB/456.jpg' : 'sorted/456.jpg'), 11)],
+                12 => [new File($root . ($this->lookups[12] === 1 ? 'TWS_DB/5.jpg' : 'sorted/5.jpg'), 12)],
                 default => [],
             };
         }
@@ -142,16 +162,22 @@ namespace {
     $tags = new FileTagService();
     $logger = new class implements \Psr\Log\LoggerInterface {
         public array $warnings = [];
-        public function info(string $message): void {}
+        public array $issueInfos = [];
+        public function info(string $message, array $context = []): void {
+            if (($context['app'] ?? null) === 'e621tags') {
+                $this->issueInfos[] = [$message, $context];
+            }
+        }
         public function error(string $message, array $context = []): void {}
         public function warning(string $message, array $context = []): void { $this->warnings[] = [$message, $context]; }
     };
     $issueRepository = new FileIssueRepository();
-    $fileIssues = new FileIssueService($issueRepository, new FilenameParser(), $folder, $logger);
+    $sourceFiles = new SourceFiles($folder, new FilenameParser());
+    $fileIssues = new FileIssueService($issueRepository, new FilenameParser(), $sourceFiles, $logger);
     $dependencies = [
         new class implements \OCP\AppFramework\Utility\ITimeFactory {},
         $logger,
-        $folder, $tags, $fileIssues, new E621Service(), new E6aiService(),
+        $sourceFiles, $tags, $fileIssues, new PostLookupService(new E621Service(), new E6aiService()),
         $database, new TagSelection($config),
     ];
 
@@ -169,6 +195,8 @@ namespace {
     $run->invoke($e621, ['fileId' => 4]);
     $run->invoke($e621, ['fileId' => 7]);
     $run->invoke($e621, ['fileId' => 7]);
+    $run->invoke($e6ai, ['fileId' => 11]);
+    $run->invoke($e621, ['fileId' => 12]);
 
     if ($tags->applied !== [
         1 => ['sample', 'rating:safe'],
@@ -177,14 +205,14 @@ namespace {
         throw new RuntimeException('Unexpected tagging of cached, new, moved or already processed files.');
     }
 
-    $expectedWarnings = [
+    $expectedInfos = [
         ['e621Tags: ignored file 4 without a valid post ID: "/test/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB/character_name-3.jpg"', ['app' => 'e621tags']],
         ['e621Tags: ignored file 6 without a valid post ID: "/test/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB/artist3d.jpg"', ['app' => 'e621tags']],
         ['e621Tags: ignored file 7 with HTTP 404 for post 5: "/test/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB/5.jpg"', ['app' => 'e621tags']],
     ];
 
-    if ($logger->warnings !== $expectedWarnings) {
-        throw new RuntimeException('Invalid files inside the source folders must warn with their complete paths; unrelated paths must stay silent.');
+    if ($logger->issueInfos !== $expectedInfos || $logger->warnings !== []) {
+        throw new RuntimeException('Invalid files inside the source folders must log at Info with their complete paths; unrelated paths must stay silent.');
     }
 
     if (count($issueRepository->issues) !== 3 ||
@@ -194,6 +222,31 @@ namespace {
     }
 
     echo "[PASS] Cached and new posts are tagged once; other paths are ignored\n";
-    echo "[PASS] Rejected files and HTTP 404 are reported once with full paths; unrelated paths stay silent\n";
+    echo "[PASS] Rejected files and HTTP 404 are reported once at Info with full paths; unrelated paths stay silent\n";
+
+    $refresh = new RefreshFileTags(
+        new class implements \OCP\AppFramework\Utility\ITimeFactory {},
+        $logger, $sourceFiles, $tags, $database, new TagSelection($config),
+    );
+    $refreshRun = new ReflectionMethod(RefreshFileTags::class, 'run');
+
+    // Only the matching file (including a later matching shared mount) may
+    // receive tags; moved files, other sources and changed filenames must not.
+    foreach ([1, 2, 3, 4, 8, 9, 10] as $fileId) {
+        $refreshRun->invoke($refresh, [
+            'postRecordId' => 1,
+            'fileId' => $fileId,
+            'obsoleteTags' => ['old'],
+        ]);
+    }
+
+    if ($tags->replaced !== [
+        1 => [['sample', 'rating:safe'], ['old']],
+        9 => [['sample', 'rating:safe'], ['old']],
+    ] || $logger->warnings !== []) {
+        throw new RuntimeException('Refresh must only update files with the matching source and post ID.');
+    }
+
+    echo "[PASS] File tag refresh ignores other sources, moved files and changed filenames\n";
     echo "Post tag job test: OK\n";
 }

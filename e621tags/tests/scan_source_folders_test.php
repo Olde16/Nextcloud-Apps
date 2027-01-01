@@ -71,8 +71,13 @@ namespace OCA\E621Tags {
     }
     class Queue {
         public function __construct(private object $jobList) {}
-        public function addE621(int $id): void { $this->jobList->queued[] = $id; }
-        public function addE6ai(int $id): void { $this->jobList->queued[] = $id; }
+        public function addSourceFile(string $source, int $id): bool {
+            if ($this->jobList->has($source, ['fileId' => $id])) {
+                return false;
+            }
+            $this->jobList->queued[] = $id;
+            return true;
+        }
     }
 }
 

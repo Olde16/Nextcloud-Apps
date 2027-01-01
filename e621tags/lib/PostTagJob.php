@@ -7,8 +7,6 @@ namespace OCA\E621Tags;
 use OCA\E621Tags\Db\ApiDataService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
-use OCP\Files\File;
-use OCP\Files\IRootFolder;
 use Psr\Log\LoggerInterface;
 
 abstract class PostTagJob extends QueuedJob
@@ -16,11 +14,10 @@ abstract class PostTagJob extends QueuedJob
     public function __construct(
         ITimeFactory $time,
         private LoggerInterface $logger,
-        private IRootFolder $rootFolder,
+        private SourceFiles $sourceFiles,
         private FileTagService $fileTagService,
         private FileIssueService $fileIssues,
-        private E621Service $e621Service,
-        private E6aiService $e6aiService,
+        private PostLookupService $postLookup,
         private ApiDataService $apiDataService,
         private TagSelection $tagSelection,
     ) {
@@ -41,7 +38,7 @@ abstract class PostTagJob extends QueuedJob
 
         try {
             // A file may have moved since the listener or scanner queued it.
-            $file = $this->findSourceFile($fileId, $source);
+            $file = $this->sourceFiles->find($fileId, $source);
 
             if ($file === null || $this->fileTagService->hasProcessed($fileId)) {
                 return;
@@ -60,11 +57,12 @@ abstract class PostTagJob extends QueuedJob
                 $this->apiDataService->linkFile($recordId, $fileId);
                 $rating = $storedPost['rating'] ?? null;
             } else {
-                $post = match ($source) {
-                    'e621' => $this->e621Service->getPost($postId),
-                    'e6ai' => $this->e6aiService->getPost($postId),
-                    default => throw new \RuntimeException('Unsupported API source.'),
-                };
+                $post = $this->postLookup->getPost($source, $postId);
+
+                // Do not link or tag a file that changed during an API request.
+                if ($this->sourceFiles->find($fileId, $source, $postId) === null) {
+                    return;
+                }
 
                 $recordId = $this->apiDataService->savePost($source, $fileId, $postId, $post);
                 $rating = $post['rating'] ?? null;
@@ -84,7 +82,7 @@ abstract class PostTagJob extends QueuedJob
                 'e621Tags: processed file ' . $fileId . ' from ' . $source . ' post ' . $postId
             );
         } catch (PostNotFoundException $e) {
-            $this->fileIssues->reportNotFound($file, $postId);
+            $this->fileIssues->reportMissingPost($source, $postId, [$fileId]);
         } catch (\Throwable $e) {
             $this->logger->error(
                 'e621Tags: failed to process file ' . $fileId . ': ' . $e->getMessage(),
@@ -93,16 +91,5 @@ abstract class PostTagJob extends QueuedJob
 
             throw $e;
         }
-    }
-
-    private function findSourceFile(int $fileId, string $source): ?File
-    {
-        foreach ($this->rootFolder->getById($fileId) as $file) {
-            if ($file instanceof File && SourcePaths::getSource($file->getPath()) === $source) {
-                return $file;
-            }
-        }
-
-        return null;
     }
 }

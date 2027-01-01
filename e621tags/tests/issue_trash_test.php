@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 namespace OCP {
+    interface IDBConnection {
+        public function beginTransaction(): void;
+        public function commit(): void;
+        public function rollBack(): void;
+    }
     interface IUserSession { public function getUser(): ?object; }
     class Server {
         public static object $trash;
@@ -54,6 +59,7 @@ namespace Psr\Log {
     interface LoggerInterface {
         public function info(string $message, array $context = []): void;
         public function error(string $message, array $context = []): void;
+        public function warning(string $message, array $context = []): void;
     }
 }
 namespace OCA\E621Tags\Db {
@@ -81,6 +87,7 @@ namespace {
     require_once __DIR__ . '/../lib/FilenameParser.php';
     require_once __DIR__ . '/../lib/PostNotFoundException.php';
     require_once __DIR__ . '/../lib/Db/FileIssueRepository.php';
+    require_once __DIR__ . '/../lib/PostLookupService.php';
     require_once __DIR__ . '/../lib/IssueTrashService.php';
 
     use OCA\E621Tags\Db\ApiDataService;
@@ -89,6 +96,7 @@ namespace {
     use OCA\E621Tags\FilenameParser;
     use OCA\E621Tags\E621Service;
     use OCA\E621Tags\E6aiService;
+    use OCA\E621Tags\PostLookupService;
     use OCP\Files\File;
     use OCP\Server;
 
@@ -101,9 +109,15 @@ namespace {
 
     $repository = new class extends FileIssueRepository {
         public array $issues = [];
+        public bool $failCleanup = false;
         public function __construct() {}
         public function find(int $fileId): ?array { return $this->issues[$fileId] ?? null; }
-        public function remove(int $fileId): void { unset($this->issues[$fileId]); }
+        public function remove(int $fileId): void {
+            if ($this->failCleanup) {
+                throw new RuntimeException('Cleanup failed');
+            }
+            unset($this->issues[$fileId]);
+        }
         public function clearPostFailures(string $source, array $postIds): void {
             foreach ($this->issues as $id => $issue) {
                 if ($issue['source'] === $source && $issue['reason'] === self::NOT_FOUND && in_array($issue['post_id'], $postIds, true)) {
@@ -113,6 +127,23 @@ namespace {
         }
     };
     $database = new ApiDataService();
+    $db = new class($database, $repository) implements \OCP\IDBConnection {
+        public int $commits = 0;
+        public int $rollbacks = 0;
+        private array $links = [];
+        private array $issues = [];
+        public function __construct(private ApiDataService $data, private FileIssueRepository $repository) {}
+        public function beginTransaction(): void {
+            $this->links = $this->data->unlinked;
+            $this->issues = $this->repository->issues;
+        }
+        public function commit(): void { $this->commits++; }
+        public function rollBack(): void {
+            $this->rollbacks++;
+            $this->data->unlinked = $this->links;
+            $this->repository->issues = $this->issues;
+        }
+    };
     $folder = new class {
         public array $files = [];
         public function getById(int $id): array { return $this->files[$id] ?? []; }
@@ -137,7 +168,13 @@ namespace {
     };
     $events = new class implements \OCP\EventDispatcher\IEventDispatcher {
         public bool $allow = true;
-        public function dispatchTyped(object $event): void { $event->allowed = $this->allow; }
+        public ?\Closure $onDispatch = null;
+        public function dispatchTyped(object $event): void {
+            $event->allowed = $this->allow;
+            if ($this->onDispatch !== null) {
+                ($this->onDispatch)();
+            }
+        }
         public function dispatch(string $name, object $event): void {}
     };
     $trash = new class implements \OCA\Files_Trashbin\Trash\ITrashManager {
@@ -153,12 +190,14 @@ namespace {
     Server::$trash = $trash;
     $api = new E621Service();
     $service = new IssueTrashService(
-        $repository, $database, $root, $session, $apps, new FilenameParser(), $api, new E6aiService(),
+        $repository, $database, $root, $session, $apps, new FilenameParser(), new PostLookupService($api, new E6aiService()),
         new class implements \Psr\Log\LoggerInterface {
             public function info(string $message, array $context = []): void {}
             public function error(string $message, array $context = []): void {}
+            public function warning(string $message, array $context = []): void {}
         },
         $events,
+        $db,
     );
 
     $relative = '/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB/';
@@ -192,11 +231,18 @@ namespace {
     $events->allow = false;
     check($service->moveToTrash(1, $revision) === 'trash_unavailable' && $trash->moves === [], 'Nextcloud trash opt-out is respected');
     $events->allow = true;
+    $events->onDispatch = static function () use ($repository): void {
+        $repository->issues[1]['reported_at']++;
+    };
+    check($service->moveToTrash(1, $revision) === 'changed' && $trash->moves === [] && $file->locks === 0,
+        'A changed issue during the trash event prevents moving the file');
+    $repository->issues[1] = $issue;
+    $events->onDispatch = null;
     $trash->success = false;
     check($service->moveToTrash(1, $revision) === 'trash_unavailable' && isset($repository->issues[1]) && $database->unlinked === [], 'Failed trash move preserves issue and cache link');
     $trash->success = true;
     check($service->moveToTrash(1, $revision) === 'moved' && $trash->moves === [1] &&
-        $database->unlinked === [1] && !isset($repository->issues[1]) && $file->locks === 0,
+        $database->unlinked === [1] && !isset($repository->issues[1]) && $file->locks === 0 && $db->commits === 1,
         'Shared file is moved via administrator mount; only its own issue and file link are removed');
 
     $issue['file_id'] = 2;
@@ -215,4 +261,13 @@ namespace {
     $repository->issues[2] = $issue;
     $api->state = 'not_found';
     check($service->moveToTrash(2, $revision) === 'moved' && $trash->moves === [1, 2], 'Confirmed HTTP 404 uses the Nextcloud trash backend');
+
+    $issue['file_id'] = 3;
+    $repository->issues[3] = $issue;
+    $folder->files[3] = [new File(3, '/admin' . $relative . '5.jpg')];
+    $repository->failCleanup = true;
+    check($service->moveToTrash(3, FileIssueRepository::revision($issue)) === 'moved_cleanup_failed' &&
+        $trash->moves === [1, 2, 3] && $database->unlinked === [1, 2] &&
+        isset($repository->issues[3]) && $db->rollbacks === 1,
+        'A cleanup failure rolls back both app-owned database changes without attempting a second move');
 }

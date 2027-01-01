@@ -7,8 +7,6 @@ namespace OCA\E621Tags;
 use OCA\E621Tags\Db\ApiDataService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
-use OCP\Files\File;
-use OCP\Files\IRootFolder;
 use Psr\Log\LoggerInterface;
 
 class RefreshFileTags extends QueuedJob
@@ -16,7 +14,7 @@ class RefreshFileTags extends QueuedJob
     public function __construct(
         ITimeFactory $time,
         private LoggerInterface $logger,
-        private IRootFolder $rootFolder,
+        private SourceFiles $sourceFiles,
         private FileTagService $fileTagService,
         private ApiDataService $apiDataService,
         private TagSelection $tagSelection,
@@ -72,18 +70,8 @@ class RefreshFileTags extends QueuedJob
 
             $postId = (int)($post['post_id'] ?? 0);
 
-            $file = $this->findFile($fileId);
-
-            if ($file === null) {
-                $this->logger->warning(
-                    'e621Tags: file ' .
-                    $fileId .
-                    ' no longer exists for ' .
-                    $source .
-                    ' post ' .
-                    $postId
-                );
-
+            // The file may have been moved or renamed after the refresh was queued.
+            if ($this->sourceFiles->find($fileId, $source, $postId) === null) {
                 return;
             }
 
@@ -134,19 +122,5 @@ class RefreshFileTags extends QueuedJob
 
             throw $e;
         }
-    }
-
-    private function findFile(
-        int $fileId,
-    ): ?File {
-        $files = $this->rootFolder->getById($fileId);
-
-        foreach ($files as $file) {
-            if ($file instanceof File) {
-                return $file;
-            }
-        }
-
-        return null;
     }
 }

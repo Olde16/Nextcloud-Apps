@@ -19,8 +19,7 @@ class RefreshStoredPosts extends TimedJob
         ITimeFactory $time,
         private LoggerInterface $logger,
         private ApiDataService $apiDataService,
-        private E621Service $e621Service,
-        private E6aiService $e6aiService,
+        private PostLookupService $postLookup,
         private Config $config,
         private Queue $queue,
         private TagSelection $tagSelection,
@@ -89,10 +88,7 @@ class RefreshStoredPosts extends TimedJob
             $recordId = (int)$record['id'];
 
             try {
-                $post = $this->getPost(
-                    $source,
-                    $postId
-                );
+                $post = $this->postLookup->getPost($source, $postId);
 
                 $reachablePosts[$source][] = $postId;
 
@@ -138,7 +134,7 @@ class RefreshStoredPosts extends TimedJob
                 }
             } catch (PostNotFoundException $e) {
                 $failed++;
-                $this->fileIssues->reportMissingStoredPost($source, $postId, $this->apiDataService->getLinkedFileIds($recordId));
+                $this->fileIssues->reportMissingPost($source, $postId, $this->apiDataService->getLinkedFileIds($recordId));
                 $this->apiDataService->markChecked($recordId);
             } catch (\Throwable $e) {
                 $failed++;
@@ -168,22 +164,6 @@ class RefreshStoredPosts extends TimedJob
             ', failed ' .
             $failed
         );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function getPost(
-        string $source,
-        int $postId,
-    ): array {
-        return match ($source) {
-            'e621' => $this->e621Service->getPost($postId),
-            'e6ai' => $this->e6aiService->getPost($postId),
-            default => throw new \RuntimeException(
-                'Unsupported API source: ' . $source
-            ),
-        };
     }
 
     /**

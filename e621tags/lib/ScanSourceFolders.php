@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\E621Tags;
 
 use OCP\AppFramework\Utility\ITimeFactory;
-use OCP\BackgroundJob\IJobList;
 use OCP\BackgroundJob\TimedJob;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -27,7 +26,6 @@ class ScanSourceFolders extends TimedJob
     private LoggerInterface $logger;
     private IRootFolder $rootFolder;
     private IUserManager $userManager;
-    private IJobList $jobList;
     private FilenameParser $filenameParser;
     private FileTagService $fileTagService;
     private FileIssueService $fileIssues;
@@ -47,7 +45,6 @@ class ScanSourceFolders extends TimedJob
         $this->logger = Server::get(LoggerInterface::class);
         $this->rootFolder = Server::get(IRootFolder::class);
         $this->userManager = Server::get(IUserManager::class);
-        $this->jobList = Server::get(IJobList::class);
         $this->filenameParser = Server::get(FilenameParser::class);
         $this->fileTagService = Server::get(FileTagService::class);
         $this->fileIssues = Server::get(FileIssueService::class);
@@ -83,7 +80,7 @@ class ScanSourceFolders extends TimedJob
                     $queued += $this->scanFolder(
                         $userFolder,
                         SourcePaths::E621,
-                        false,
+                        'e621',
                         $queued,
                         $batchSize,
                     );
@@ -97,7 +94,7 @@ class ScanSourceFolders extends TimedJob
                     $queued += $this->scanFolder(
                         $userFolder,
                         SourcePaths::E6AI,
-                        true,
+                        'e6ai',
                         $queued,
                         $batchSize,
                     );
@@ -117,7 +114,7 @@ class ScanSourceFolders extends TimedJob
     private function scanFolder(
         Folder $userFolder,
         string $path,
-        bool $isE6ai,
+        string $source,
         int $alreadyQueued,
         int $batchSize,
     ): int {
@@ -134,7 +131,7 @@ class ScanSourceFolders extends TimedJob
 
             return $this->scanDirectory(
                 $folder,
-                $isE6ai,
+                $source,
                 $alreadyQueued,
                 $batchSize,
             );
@@ -155,7 +152,7 @@ class ScanSourceFolders extends TimedJob
 
     private function scanDirectory(
         Folder $folder,
-        bool $isE6ai,
+        string $source,
         int $alreadyQueued,
         int $batchSize,
     ): int {
@@ -200,12 +197,12 @@ class ScanSourceFolders extends TimedJob
                 if ($node instanceof Folder) {
                     $queued += $this->scanDirectory(
                         $node,
-                        $isE6ai,
+                        $source,
                         $alreadyQueued + $queued,
                         $batchSize,
                     );
                 } elseif (!$allProcessed && isset($candidates[$index]) && $node instanceof File) {
-                    if ($this->queueFile($node, $isE6ai)) {
+                    if ($this->queueFile($node, $source)) {
                         $queued++;
                     }
                 }
@@ -215,59 +212,11 @@ class ScanSourceFolders extends TimedJob
         return $queued;
     }
 
-    private function queueFile(
-        File $file,
-        bool $isE6ai,
-    ): bool {
-        if ($isE6ai) {
-            if (!$this->config->isE6aiEnabled()) {
-                return false;
-            }
-        } else {
-            if (!$this->config->isE621Enabled()) {
-                return false;
-            }
-        }
-
+    private function queueFile(File $file, string $source): bool
+    {
         $fileId = $file->getId();
 
-        if ($this->fileTagService->hasProcessed($fileId)) {
-            return false;
-        }
-
-        $jobClass = $isE6ai
-            ? TagFromFloofgens::class
-            : TagFromE621::class;
-
-        if ($this->jobList->has(
-            $jobClass,
-            ['fileId' => $fileId]
-        )) {
-            return false;
-        }
-
-        if ($isE6ai) {
-            $this->queue->addE6ai($fileId);
-
-            $this->logger->info(
-                'e621Tags: bulk scan queued Floofgens file ' .
-                $fileId .
-                ' (' .
-                $file->getName() .
-                ')'
-            );
-        } else {
-            $this->queue->addE621($fileId);
-
-            $this->logger->info(
-                'e621Tags: bulk scan queued e621 file ' .
-                $fileId .
-                ' (' .
-                $file->getName() .
-                ')'
-            );
-        }
-
-        return true;
+        return !$this->fileTagService->hasProcessed($fileId) &&
+            $this->queue->addSourceFile($source, $fileId);
     }
 }
