@@ -111,6 +111,21 @@ namespace {
     check($http->requests[0][1]['http_errors'] === false && $http->requests[0][1]['allow_redirects'] === false, 'HTTP errors handled and redirects disabled');
 
     check($http->requests[0][0] === 'https://e621.net/posts/123.json', 'e621 still uses its single-post endpoint');
+    check($http->requests[0][1]['query'] === ['mode' => 'extended'], 'e621 requests grouped tags in extended mode');
+
+    $extendedPost = [
+        'id' => 123,
+        'change_seq' => 42,
+        'updated_at' => '2027-01-01T10:00:00Z',
+        'rating' => 's',
+        'tags' => ['general' => ['sample'], 'artist' => [], 'species' => ['sample_species']],
+        'files' => ['meta' => ['ext' => 'jpg']],
+    ];
+    $http->responses = [new FakeResponse(200, $extendedPost)];
+    check($client->getPost('e621', 123, 'user', 'token') === $extendedPost, 'e621 v2 extended bare post with grouped tags');
+
+    $http->responses = [new FakeResponse(200, ['post' => $extendedPost])];
+    check($client->getPost('e621', 123, 'user', 'token') === $extendedPost, 'e621 legacy wrapped post remains supported');
 
     $floofgensPost = [
         'id' => 123,
@@ -154,16 +169,21 @@ namespace {
     }
 
     foreach ([
-        'wrong post ID' => new FakeResponse(200, ['post' => ['id' => 124, 'tags' => []]]),
+        'wrong post ID' => new FakeResponse(200, ['post' => ['id' => 124, 'tags' => ['general' => []]]]),
+        'wrong bare post ID' => new FakeResponse(200, ['id' => 124, 'tags' => ['general' => []]]),
         'missing tags' => new FakeResponse(200, ['post' => ['id' => 123]]),
+        'flat v2 basic tags' => new FakeResponse(200, ['id' => 123, 'tags' => ['sample', 'sample_species']]),
+        'empty ungrouped tags' => new FakeResponse(200, ['id' => 123, 'tags' => []]),
+        'malformed tag group' => new FakeResponse(200, ['id' => 123, 'tags' => ['general' => 'sample']]),
+        'malformed tag entry' => new FakeResponse(200, ['id' => 123, 'tags' => ['general' => [42]]]),
         'redirect' => new FakeResponse(302),
     ] as $name => $response) {
         $http->responses = [$response];
 
         try {
             $client->getPost('e621', 123, 'user', 'token');
-        } catch (RuntimeException) {
-            check(true, 'Rejected ' . $name);
+        } catch (RuntimeException $e) {
+            check(str_contains($e->getMessage(), 'post 123'), 'Rejected ' . $name . ' with post ID');
             continue;
         }
 

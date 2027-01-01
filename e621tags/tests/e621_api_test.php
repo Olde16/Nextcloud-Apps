@@ -2,31 +2,23 @@
 
 declare(strict_types=1);
 
+define('OC_CONSOLE', true);
+
 require_once '/var/www/nextcloud/lib/base.php';
 
-use OCA\E621Tags\ApiRateLimiter;
-use OCA\E621Tags\Config;
 use OCA\E621Tags\E621Service;
-use OCP\Http\Client\IClientService;
-use OCP\IConfig;
-use Psr\Log\LoggerInterface;
+use OCA\E621Tags\E621TagParser;
+use OCP\Server;
 
-$config = \OC::$server->get(IConfig::class);
-$clientService = \OC::$server->get(IClientService::class);
-$rateLimiter = \OC::$server->get(ApiRateLimiter::class);
-$logger = \OC::$server->get(LoggerInterface::class);
+$postId = filter_var($argv[1] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+if ($postId === false) {
+    fwrite(STDERR, "Usage: php tests/e621_api_test.php <post-id>\n");
+    exit(1);
+}
 
-$service = new E621Service(
-    $clientService,
-    new Config($config),
-    $rateLimiter,
-    $logger,
-);
+$service = Server::get(E621Service::class);
+$post = $service->getPost($postId);
+$tagGroups = (new E621TagParser())->parse($post);
 
-$post = $service->getPost(1234567);
-
-$parser = new \OCA\E621Tags\E621TagParser();
-
-$tagGroups = $parser->parse($post);
-
-var_dump($tagGroups);
+echo "Post {$postId}: " . count($tagGroups) . " tag groups, " .
+    array_sum(array_map('count', $tagGroups)) . " tags\n";
