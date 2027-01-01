@@ -47,7 +47,7 @@ abstract class PostTagJob extends QueuedJob
                 return;
             }
 
-            $postId = $this->filenameParser->extractPostId($file->getName());
+            $postId = $this->filenameParser->extractPostIdFromFile($file, $this->logger);
 
             if ($postId === null) {
                 return;
