@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace OCA\E621Tags;
 
-use OCP\Files\File;
-use Psr\Log\LoggerInterface;
-
 class FilenameParser
 {
     public function extractPostId(string $filename): ?int
@@ -26,19 +23,5 @@ class FilenameParser
         }
 
         return null;
-    }
-
-    /**
-     * Resolve a file inside a source folder and report rejected filenames.
-     */
-    public function extractPostIdFromFile(File $file, LoggerInterface $logger): ?int
-    {
-        $postId = $this->extractPostId($file->getName());
-
-        if ($postId === null) {
-            $logger->warning('e621Tags: ignored file without a valid post ID: "' . $file->getPath() . '"');
-        }
-
-        return $postId;
     }
 }

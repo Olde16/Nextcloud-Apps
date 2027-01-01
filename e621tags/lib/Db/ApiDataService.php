@@ -601,6 +601,18 @@ class ApiDataService
     }
 
     /**
+     * Remove the link to a file deliberately moved to the trash.
+     * Cached post metadata remains available for other files.
+     */
+    public function unlinkFile(int $fileId): void
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete(self::FILES_TABLE)
+            ->where($qb->expr()->eq('file_id', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     public function getTags(int $postRecordId): array

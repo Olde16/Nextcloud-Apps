@@ -16,7 +16,7 @@ use Psr\Log\LoggerInterface;
 class FileCreatedListener implements IEventListener
 {
     public function __construct(
-        private FilenameParser $filenameParser,
+        private FileIssueService $fileIssues,
         private Queue $queue,
         private LoggerInterface $logger,
     ) {
@@ -41,7 +41,7 @@ class FileCreatedListener implements IEventListener
             return;
         }
 
-        $postId = $this->filenameParser->extractPostIdFromFile($node, $this->logger);
+        $postId = $this->fileIssues->getPostIdOrReport($node);
 
         if ($postId === null) {
             return;

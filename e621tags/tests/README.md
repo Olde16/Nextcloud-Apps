@@ -37,6 +37,8 @@ The live e621 API test is intentionally not part of the master run because it pe
 - `config_test.php` — configuration getters and batch-size limits
 - `queue_test.php` — queue behavior for enabled/disabled sources and file tag updates
 - `job_rename_test.php` — migration of old job names, preserving arguments and preventing duplicates
+- `issue_trash_test.php` — unchanged selections, permissions, source scope, trash-only behavior, and confirmation of HTTP 404 before moving files
+- `issue_db_test.php` — real Nextcloud database integration for issue deduplication, selection revisions and resolved posts
 - `file_tag_update_test.php` — shared tag selection, configuration filtering, rating handling, and e6AI group mapping
 - `db_test.php` — basic database write/read integration test
 - `db_refresh_test.php` — `refreshPost()` tag replacement and `markChecked()` behavior

@@ -24,6 +24,7 @@ class RefreshStoredPosts extends TimedJob
         private Config $config,
         private Queue $queue,
         private TagSelection $tagSelection,
+        private FileIssueService $fileIssues,
     ) {
         parent::__construct($time);
 
@@ -68,6 +69,7 @@ class RefreshStoredPosts extends TimedJob
         $checked = 0;
         $updated = 0;
         $failed = 0;
+        $reachablePosts = [];
 
         $this->logger->info(
             'e621Tags: API data update started, checking ' .
@@ -91,6 +93,8 @@ class RefreshStoredPosts extends TimedJob
                     $source,
                     $postId
                 );
+
+                $reachablePosts[$source][] = $postId;
 
                 if ($this->hasChanged($record, $post)) {
                     $oldTags = $this->tagSelection->select(
@@ -132,6 +136,10 @@ class RefreshStoredPosts extends TimedJob
                         $postId
                     );
                 }
+            } catch (PostNotFoundException $e) {
+                $failed++;
+                $this->fileIssues->reportMissingStoredPost($source, $postId, $this->apiDataService->getLinkedFileIds($recordId));
+                $this->apiDataService->markChecked($recordId);
             } catch (\Throwable $e) {
                 $failed++;
 
@@ -149,6 +157,8 @@ class RefreshStoredPosts extends TimedJob
                 $this->apiDataService->markChecked($recordId);
             }
         }
+
+        $this->fileIssues->resolvePosts($reachablePosts);
 
         $this->logger->info(
             'e621Tags: API data update finished, checked ' .

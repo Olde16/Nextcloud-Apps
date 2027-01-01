@@ -9,5 +9,15 @@ return [
             'url' => '/admin/settings',
             'verb' => 'POST',
         ],
+        [
+            'name' => 'issues#index',
+            'url' => '/admin/issues',
+            'verb' => 'GET',
+        ],
+        [
+            'name' => 'issues#trash',
+            'url' => '/admin/issues/trash',
+            'verb' => 'POST',
+        ],
     ],
 ];

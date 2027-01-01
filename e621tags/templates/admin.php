@@ -231,4 +231,39 @@ $sources = [
             </button>
         </div>
     </form>
+
+    <section
+        id="e621tags-issues"
+        class="e621tags-card e621tags-issues"
+        data-list-url="<?php p($_['issues_url']); ?>"
+        data-trash-url="<?php p($_['issues_trash_url']); ?>"
+    >
+        <div class="e621tags-card-header">
+            <h3>Files requiring attention</h3>
+            <p>Unrecognized filenames and HTTP 404 responses. Selected files can be moved to the Nextcloud trash bin.</p>
+        </div>
+        <div class="e621tags-issue-toolbar">
+            <button type="button" id="e621tags-issue-select-all">Select all</button>
+            <button type="button" id="e621tags-issue-clear">Clear selection</button>
+            <button type="button" id="e621tags-issue-reload">Refresh</button>
+            <button type="button" id="e621tags-issue-trash" class="danger" disabled>Move selected to trash</button>
+            <span id="e621tags-issue-selection" aria-live="polite"></span>
+        </div>
+        <p id="e621tags-issue-status" role="status" aria-live="polite"></p>
+        <div class="e621tags-issue-table-wrap">
+            <table class="e621tags-issue-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Select</th>
+                        <th scope="col">File / path</th>
+                        <th scope="col">Source</th>
+                        <th scope="col">Issue</th>
+                        <th scope="col">Reported</th>
+                    </tr>
+                </thead>
+                <tbody id="e621tags-issue-rows"></tbody>
+            </table>
+        </div>
+        <button type="button" id="e621tags-issue-more" hidden>Load more</button>
+    </section>
 </div>

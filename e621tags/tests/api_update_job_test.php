@@ -34,6 +34,7 @@ namespace OCA\E621Tags\Db {
             return [
                 ['id' => 1, 'source' => 'e621', 'post_id' => 123, 'change_seq' => 1, 'rating' => 's'],
                 ['id' => 2, 'source' => 'e621', 'post_id' => 456, 'change_seq' => 1, 'rating' => 'q'],
+                ['id' => 3, 'source' => 'e621', 'post_id' => 789, 'change_seq' => 1, 'rating' => 's'],
             ];
         }
 
@@ -59,6 +60,9 @@ namespace OCA\E621Tags\Db {
 namespace OCA\E621Tags {
     class E621Service {
         public function getPost(int $id): array {
+            if ($id === 789) {
+                throw new PostNotFoundException('HTTP 404');
+            }
             if ($id === 456) {
                 throw new \RuntimeException('Temporary test failure');
             }
@@ -67,6 +71,17 @@ namespace OCA\E621Tags {
     }
 
     class E6aiService {}
+
+    class FileIssueService {
+        public array $missing = [];
+        public array $resolved = [];
+        public function reportMissingStoredPost(string $source, int $postId, array $fileIds): void {
+            $this->missing[] = [$source, $postId, $fileIds];
+        }
+        public function resolvePosts(array $posts): void {
+            $this->resolved = $posts;
+        }
+    }
 
     class Queue {
         public array $jobs = [];
@@ -80,6 +95,7 @@ namespace {
     require_once __DIR__ . '/../lib/Config.php';
     require_once __DIR__ . '/../lib/TagSelection.php';
     require_once __DIR__ . '/../lib/RefreshStoredPosts.php';
+    require_once __DIR__ . '/../lib/PostNotFoundException.php';
 
     use OCA\E621Tags\RefreshStoredPosts;
     use OCA\E621Tags\Config;
@@ -88,6 +104,7 @@ namespace {
     use OCA\E621Tags\E6aiService;
     use OCA\E621Tags\Queue;
     use OCA\E621Tags\TagSelection;
+    use OCA\E621Tags\FileIssueService;
 
     $config = new Config(new class implements \OCP\IConfig {
         public function getAppValue(string $app, string $key, string $default): string {
@@ -97,6 +114,7 @@ namespace {
 
     $database = new ApiDataService();
     $queue = new Queue();
+    $fileIssues = new FileIssueService();
 
     $job = new class(
         new class implements \OCP\AppFramework\Utility\ITimeFactory {},
@@ -109,7 +127,8 @@ namespace {
         new E6aiService(),
         $config,
         $queue,
-        new TagSelection($config)
+        new TagSelection($config),
+        $fileIssues,
     ) extends RefreshStoredPosts {
         public function execute(): void {
             $this->run([]);
@@ -127,11 +146,17 @@ namespace {
 
     echo "[PASS] Changed post refreshes all linked files\n";
 
-    if ($database->checked !== [2]) {
+    if ($database->checked !== [2, 3]) {
         throw new RuntimeException('A failed post must rotate without overwriting its metadata.');
     }
 
     echo "[PASS] Failed checks rotate through the schedule\n";
+
+    if ($fileIssues->missing !== [['e621', 789, [100, 101]]] || $fileIssues->resolved !== ['e621' => [123]]) {
+        throw new RuntimeException('HTTP 404 must report linked files; successful checks resolve errors.');
+    }
+
+    echo "[PASS] Only confirmed HTTP 404 reports missing stored posts\n";
 
     $hasChanged = new ReflectionMethod(RefreshStoredPosts::class, 'hasChanged');
 
