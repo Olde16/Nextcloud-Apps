@@ -152,6 +152,15 @@ try {
 
     echo "[PASS] Multiple file links and distinct refresh selection\n";
 
+    $recent = array_filter(
+        $service->getPostsForUpdate([$source], 100, new DateTimeImmutable('-1 hour', new DateTimeZone('UTC'))),
+        static fn(array $row): bool => (int)$row['id'] === $recordId
+    );
+    if ($recent !== []) {
+        throw new RuntimeException('Recently checked records must not be selected by the timed job.');
+    }
+    echo "[PASS] Recently checked post excluded by minimum interval\n";
+
     $service->refreshPost(
         $source,
         $postId,

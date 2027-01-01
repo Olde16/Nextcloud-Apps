@@ -140,6 +140,7 @@ class AdminSettings implements ISettings
                 ),
 
                 'issues_url' => $this->urlGenerator->linkToRoute('e621tags.issues.index'),
+                'issues_recheck_url' => $this->urlGenerator->linkToRoute('e621tags.issues.recheck'),
                 'issues_trash_url' => $this->urlGenerator->linkToRoute('e621tags.issues.trash'),
 
                 'save_url' => $this->urlGenerator->linkToRoute(

@@ -46,6 +46,13 @@ class FileIssueService
         }
     }
 
+    public function matchesRevision(int $fileId, string $revision): bool
+    {
+        $issue = $this->repository->find($fileId);
+
+        return $issue !== null && hash_equals(FileIssueRepository::revision($issue), $revision);
+    }
+
     public function resolveFile(int $fileId): void
     {
         $this->repository->remove($fileId);

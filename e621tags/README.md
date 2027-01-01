@@ -86,3 +86,11 @@ See the repository [LICENSE](../LICENSE) file for the full license text.
 ## AI assistance
 
 AI tools may be used during development of this app and its documentation. Before anything is published, I personally review and test the code. Particular attention is given to code quality, security, and reliable operation.
+
+### Rechecking reported files
+
+In the administration page, select one or more issues and use **Recheck selected**. The app validates the existing selection, resolves the file through the signed-in administrator's own mount, and permits a corrected filename inside the original source folder. Valid IDs are queued for fresh API verification through the existing Nextcloud background jobs, even when a file was already tagged or a cached post exists. The issue stays listed until successful processing; refresh the list after cron runs. This action never moves or deletes files. Only obsolete API tags and stale app-owned links for the selected file are corrected. If a file is inaccessible, moved outside the source, or still has an invalid filename, it is retained.
+
+### Scheduled work
+
+The scan checks processed markers in bounded batches and deduplicates visible files across shared mounts within each run. Different mounts are still enumerated so distinct permissions do not hide files. Stored posts are checked oldest-first, with a minimum interval of one hour between automatic checks; a manual recheck can run immediately through the normal job queue. No additional database table or periodic job is needed.

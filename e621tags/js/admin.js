@@ -74,6 +74,7 @@ function initializeE621TagsIssues() {
     const selectAllButton = section.querySelector('#e621tags-issue-select-all');
     const clearButton = section.querySelector('#e621tags-issue-clear');
     const reloadButton = section.querySelector('#e621tags-issue-reload');
+    const recheckButton = section.querySelector('#e621tags-issue-recheck');
     const trashButton = section.querySelector('#e621tags-issue-trash');
     const moreButton = section.querySelector('#e621tags-issue-more');
     const items = new Map();
@@ -84,7 +85,12 @@ function initializeE621TagsIssues() {
     let trashEnabled = false;
 
     const outcomeLabels = {
-        changed: 'The issue changed; file kept.',
+        queued: 'Recheck queued. Refresh after the background job runs.',
+        already_queued: 'A recheck is already queued.',
+        invalid_filename: 'Still no recognizable post ID in the filename.',
+        source_disabled: 'The source is disabled.',
+        recheck_failed: 'Could not queue the recheck. Check the Nextcloud log.',
+        changed: 'The issue changed; refresh the list.',
         not_accessible_or_changed: 'File unavailable in your source folders or moved; file kept.',
         not_permitted: 'No delete permission; file kept.',
         verification_failed: 'Could not verify the HTTP 404; file kept.',
@@ -116,6 +122,7 @@ function initializeE621TagsIssues() {
         selectAllButton.disabled = busy || (items.size === 0 && next === null);
         clearButton.disabled = busy || selected.size === 0;
         reloadButton.disabled = busy;
+        recheckButton.disabled = busy || selected.size === 0;
         trashButton.disabled = busy || !trashEnabled || selected.size === 0;
         moreButton.hidden = next === null;
         moreButton.disabled = busy;
@@ -214,8 +221,8 @@ function initializeE621TagsIssues() {
         next = '0';
         await loadPage();
         status.textContent = !trashEnabled
-            ? 'The Nextcloud trash bin is disabled. Files cannot be moved.'
-            : (items.size === 0 ? 'No reported files.' : 'Review the reported files before moving them to trash.');
+            ? 'The Nextcloud trash bin is disabled. Rechecking is still available.'
+            : (items.size === 0 ? 'No reported files.' : 'Review or recheck the reported files.');
     }
 
     moreButton.addEventListener('click', () => withBusy(loadPage));
@@ -239,11 +246,60 @@ function initializeE621TagsIssues() {
         status.textContent = selected.size + ' files selected.';
     }));
 
-    trashButton.addEventListener('click', () => {
-        const selection = [...selected].map((fileId) => ({
+    function getSelection() {
+        return [...selected].map((fileId) => ({
             file_id: fileId,
             revision: items.get(fileId).revision,
         }));
+    }
+
+    async function processSelection(url, selection, recheck) {
+        let completed = 0;
+        let resolved = 0;
+        let failed = 0;
+
+        for (let index = 0; index < selection.length; index += 5) {
+            status.textContent = 'Processing ' + Math.min(index + 5, selection.length) + ' of ' + selection.length + '…';
+            const data = await request(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ selection: selection.slice(index, index + 5) }),
+            });
+
+            for (const result of data.results) {
+                selected.delete(result.file_id);
+
+                if (result.status === 'moved') {
+                    completed++;
+                    items.delete(result.file_id);
+                } else if (result.status === 'resolved' || result.status === 'gone') {
+                    resolved++;
+                    items.delete(result.file_id);
+                } else {
+                    if (result.status === 'queued' || result.status === 'already_queued') {
+                        completed++;
+                    } else {
+                        failed++;
+                    }
+                    results.set(result.file_id, outcomeLabels[result.status] || 'Operation could not be completed.');
+                }
+            }
+        }
+
+        status.textContent = completed + (recheck ? ' rechecks queued' : ' moved to trash') +
+            ' · ' + resolved + ' no longer listed · ' + failed + ' require attention.' +
+            (recheck ? ' Refresh after the background jobs have run.' : '');
+    }
+
+    recheckButton.addEventListener('click', () => {
+        const selection = getSelection();
+        if (selection.length > 0) {
+            withBusy(() => processSelection(section.dataset.recheckUrl, selection, true));
+        }
+    });
+
+    trashButton.addEventListener('click', () => {
+        const selection = getSelection();
 
         if (selection.length === 0 || !window.confirm(
             'Move ' + selection.length + ' selected file(s) to the Nextcloud trash bin? ' +
@@ -252,39 +308,7 @@ function initializeE621TagsIssues() {
             return;
         }
 
-        withBusy(async () => {
-            let moved = 0;
-            let resolved = 0;
-            let failed = 0;
-
-            // Limit each request; rechecking HTTP 404 may require an API call.
-            for (let index = 0; index < selection.length; index += 5) {
-                status.textContent = 'Processing ' + Math.min(index + 5, selection.length) + ' of ' + selection.length + '…';
-                const data = await request(section.dataset.trashUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ selection: selection.slice(index, index + 5) }),
-                });
-
-                for (const result of data.results) {
-                    selected.delete(result.file_id);
-
-                    if (result.status === 'moved') {
-                        moved++;
-                        items.delete(result.file_id);
-                    } else if (result.status === 'resolved' || result.status === 'gone') {
-                        resolved++;
-                        items.delete(result.file_id);
-                    } else {
-                        failed++;
-                        results.set(result.file_id, outcomeLabels[result.status] || 'File could not be moved.');
-                    }
-                }
-            }
-
-            status.textContent = moved + ' moved to trash · ' + resolved +
-                ' no longer listed · ' + failed + ' require attention.';
-        });
+        withBusy(() => processSelection(section.dataset.trashUrl, selection, false));
     });
 
     withBusy(refresh);

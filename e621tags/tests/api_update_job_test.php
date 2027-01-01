@@ -30,7 +30,10 @@ namespace OCA\E621Tags\Db {
         public array $refreshed = [];
         public array $checked = [];
 
-        public function getPostsForUpdate(array $sources, int $limit): array {
+        public function getPostsForUpdate(array $sources, int $limit, ?\DateTimeImmutable $checkedBefore = null): array {
+            if ($checkedBefore === null || abs(time() - $checkedBefore->getTimestamp() - 3600) > 5) {
+                throw new \RuntimeException('Expected an hourly minimum check interval.');
+            }
             return [
                 ['id' => 1, 'source' => 'e621', 'post_id' => 123, 'change_seq' => 1, 'rating' => 's'],
                 ['id' => 2, 'source' => 'e621', 'post_id' => 456, 'change_seq' => 1, 'rating' => 'q'],
@@ -95,10 +98,12 @@ namespace {
     require_once __DIR__ . '/../lib/Config.php';
     require_once __DIR__ . '/../lib/TagSelection.php';
     require_once __DIR__ . '/../lib/PostLookupService.php';
+    require_once __DIR__ . '/../lib/StoredPostUpdater.php';
     require_once __DIR__ . '/../lib/RefreshStoredPosts.php';
     require_once __DIR__ . '/../lib/PostNotFoundException.php';
 
     use OCA\E621Tags\RefreshStoredPosts;
+    use OCA\E621Tags\StoredPostUpdater;
     use OCA\E621Tags\Config;
     use OCA\E621Tags\Db\ApiDataService;
     use OCA\E621Tags\E621Service;
@@ -118,6 +123,7 @@ namespace {
     $queue = new Queue();
     $fileIssues = new FileIssueService();
 
+    $updater = new StoredPostUpdater($database, $queue, new TagSelection($config));
     $job = new class(
         new class implements \OCP\AppFramework\Utility\ITimeFactory {},
         new class implements \Psr\Log\LoggerInterface {
@@ -127,8 +133,7 @@ namespace {
         $database,
         new PostLookupService(new E621Service(), new E6aiService()),
         $config,
-        $queue,
-        new TagSelection($config),
+        $updater,
         $fileIssues,
     ) extends RefreshStoredPosts {
         public function execute(): void {
@@ -159,16 +164,16 @@ namespace {
 
     echo "[PASS] Only confirmed HTTP 404 reports missing stored posts\n";
 
-    $hasChanged = new ReflectionMethod(RefreshStoredPosts::class, 'hasChanged');
+    $hasChanged = new ReflectionMethod(StoredPostUpdater::class, 'hasChanged');
 
-    if (!$hasChanged->invoke($job,
+    if (!$hasChanged->invoke($updater,
         ['change_seq' => 42, 'updated_at' => '2026-11-01T00:00:00Z'],
         ['change_seq' => 42, 'updated_at' => '2026-12-01T00:00:00Z'],
     )) {
         throw new RuntimeException('An identical sequence must not hide a changed provider timestamp.');
     }
 
-    if ($hasChanged->invoke($job, ['change_seq' => 42], ['change_seq' => 42])) {
+    if ($hasChanged->invoke($updater, ['change_seq' => 42], ['change_seq' => 42])) {
         throw new RuntimeException('Matching sequences are sufficient when timestamps are unavailable.');
     }
 

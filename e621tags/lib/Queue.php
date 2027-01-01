@@ -19,6 +19,26 @@ class Queue
     /** Return true only if a new source job was queued. */
     public function addSourceFile(string $source, int $fileId): bool
     {
+        return $this->addSourceJob($source, ['fileId' => $fileId]);
+    }
+
+    public function addRecheck(string $source, int $fileId, int $postId, string $revision): bool
+    {
+        if ($postId <= 0 || !preg_match('/^[a-f0-9]{64}$/D', $revision)) {
+            return false;
+        }
+
+        return $this->addSourceJob($source, [
+            'fileId' => $fileId,
+            'postId' => $postId,
+            'recheckRevision' => $revision,
+        ]);
+    }
+
+    private function addSourceJob(string $source, array $arguments): bool
+    {
+        $fileId = $arguments['fileId'];
+
         if ($fileId <= 0 || !$this->config->isSourceEnabled($source)) {
             return false;
         }
@@ -27,7 +47,6 @@ class Queue
             'e621' => TagFromE621::class,
             'e6ai' => TagFromFloofgens::class,
         };
-        $arguments = ['fileId' => $fileId];
 
         if ($this->jobList->has($jobClass, $arguments)) {
             return false;
