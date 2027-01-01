@@ -41,6 +41,7 @@ namespace OCA\E621Tags {
 
 namespace {
     require_once __DIR__ . '/../lib/ApiClient.php';
+    require_once __DIR__ . '/../lib/PostNotFoundException.php';
 
     use OCA\E621Tags\ApiClient;
     use OCA\E621Tags\ApiRateLimiter;
@@ -188,6 +189,15 @@ namespace {
         }
 
         check(false, 'Rejected ' . $name);
+    }
+
+    $http->responses = [new FakeResponse(404)];
+
+    try {
+        $client->getPost('e621', 123, 'user', 'token');
+        check(false, 'HTTP 404 is a distinct error');
+    } catch (\OCA\E621Tags\PostNotFoundException $e) {
+        check(str_contains($e->getMessage(), 'post 123'), 'HTTP 404 is a distinct error with post ID');
     }
 
     echo "API client test: OK\n";

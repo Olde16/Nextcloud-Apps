@@ -139,6 +139,9 @@ class AdminSettings implements ISettings
                     '30'
                 ),
 
+                'issues_url' => $this->urlGenerator->linkToRoute('e621tags.issues.index'),
+                'issues_trash_url' => $this->urlGenerator->linkToRoute('e621tags.issues.trash'),
+
                 'save_url' => $this->urlGenerator->linkToRoute(
                     'e621tags.adminsettings.save'
                 ),

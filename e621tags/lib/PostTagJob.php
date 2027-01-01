@@ -18,7 +18,7 @@ abstract class PostTagJob extends QueuedJob
         private LoggerInterface $logger,
         private IRootFolder $rootFolder,
         private FileTagService $fileTagService,
-        private FilenameParser $filenameParser,
+        private FileIssueService $fileIssues,
         private E621Service $e621Service,
         private E6aiService $e6aiService,
         private ApiDataService $apiDataService,
@@ -47,7 +47,7 @@ abstract class PostTagJob extends QueuedJob
                 return;
             }
 
-            $postId = $this->filenameParser->extractPostIdFromFile($file, $this->logger);
+            $postId = $this->fileIssues->getPostIdOrReport($file);
 
             if ($postId === null) {
                 return;
@@ -78,10 +78,13 @@ abstract class PostTagJob extends QueuedJob
 
             $this->fileTagService->addTags($fileId, $tags);
             $this->fileTagService->markProcessed($fileId);
+            $this->fileIssues->resolveFile($fileId);
 
             $this->logger->info(
                 'e621Tags: processed file ' . $fileId . ' from ' . $source . ' post ' . $postId
             );
+        } catch (PostNotFoundException $e) {
+            $this->fileIssues->reportNotFound($file, $postId);
         } catch (\Throwable $e) {
             $this->logger->error(
                 'e621Tags: failed to process file ' . $fileId . ': ' . $e->getMessage(),

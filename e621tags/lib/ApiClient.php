@@ -10,7 +10,7 @@ use RuntimeException;
 
 class ApiClient
 {
-    private const USER_AGENT = 'Nextcloud-e621Tags/2.0.3';
+    private const USER_AGENT = 'Nextcloud-e621Tags/2.1.0';
     private const MAX_ATTEMPTS = 4;
 
     public function __construct(
@@ -98,6 +98,10 @@ class ApiClient
 
             if ($status !== 200) {
                 $message = $label . ' returned HTTP ' . $status . ' for post ' . $postId . '.';
+
+                if ($status === 404) {
+                    throw new PostNotFoundException($message);
+                }
 
                 if ($source === 'e6ai' && in_array($status, [401, 403], true)) {
                     $message .= ' Check the Floofgens account and API key.';

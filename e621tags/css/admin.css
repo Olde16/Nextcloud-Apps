@@ -236,3 +236,57 @@
         align-items: flex-start;
     }
 }
+
+.e621tags-issues {
+    margin-top: 24px;
+}
+
+.e621tags-issue-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.e621tags-issue-toolbar .danger {
+    color: var(--color-error-text, var(--color-main-text));
+    border-color: var(--color-error);
+}
+
+.e621tags-issue-table-wrap {
+    overflow-x: auto;
+    margin: 12px 0;
+}
+
+.e621tags-issue-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.e621tags-issue-table th,
+.e621tags-issue-table td {
+    padding: 10px 8px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.e621tags-issue-table th:first-child {
+    width: 56px;
+}
+
+.e621tags-issue-path {
+    min-width: 220px;
+    overflow-wrap: anywhere;
+}
+
+.e621tags-issue-path small {
+    display: block;
+    margin-top: 4px;
+    opacity: 0.75;
+}
+
+.e621tags-issue-result {
+    color: var(--color-error-text, var(--color-main-text));
+    margin-top: 4px;
+}

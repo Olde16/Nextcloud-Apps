@@ -30,10 +30,12 @@ $availableTests = [
     'settings_controller_test.php',
     'queue_test.php',
     'job_rename_test.php',
+    'issue_trash_test.php',
     'file_tag_update_test.php',
     'file_tag_service_test.php',
     'db_test.php',
     'db_refresh_test.php',
+    'issue_db_test.php',
     'db_validation_test.php',
 ];
 

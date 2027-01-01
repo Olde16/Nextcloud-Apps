@@ -12,7 +12,7 @@ class SourcePaths
     public const E6AI =
         '/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB';
 
-    public static function getSource(string $path): ?string
+    public static function getRelativePath(string $path): ?string
     {
         // Nextcloud node paths start with /<user>/files/.
         $parts = explode('/', $path, 4);
@@ -26,7 +26,16 @@ class SourcePaths
             return null;
         }
 
-        $relativePath = '/' . $parts[3];
+        return '/' . $parts[3];
+    }
+
+    public static function getSource(string $path): ?string
+    {
+        $relativePath = self::getRelativePath($path);
+
+        if ($relativePath === null) {
+            return null;
+        }
 
         return match (true) {
             str_starts_with($relativePath, self::E621 . '/') => 'e621',
