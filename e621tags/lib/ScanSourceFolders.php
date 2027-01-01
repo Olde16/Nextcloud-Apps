@@ -171,7 +171,6 @@ class ScanSourceFolders extends TimedJob
             }
 
             $candidates = [];
-            $invalidFiles = [];
 
             foreach ($nodes as $index => $node) {
                 if (!$node instanceof File) {
@@ -185,11 +184,10 @@ class ScanSourceFolders extends TimedJob
                 } elseif (!isset($this->checkedInvalidFiles[$fileId])) {
                     // Shared folders may be visible through multiple user mounts.
                     $this->checkedInvalidFiles[$fileId] = true;
-                    $invalidFiles[$fileId] = $node;
+                    // An existing processed marker says nothing about the current filename.
+                    $this->fileIssues->reportInvalidFilename($node);
                 }
             }
-
-            $this->warnUnprocessedFiles($invalidFiles);
 
             // Most files are already tagged. Check their markers in one query.
             $allProcessed = $this->fileTagService->haveAllProcessed(array_values($candidates));
@@ -215,20 +213,6 @@ class ScanSourceFolders extends TimedJob
         }
 
         return $queued;
-    }
-
-    /** @param array<int, File> $files */
-    private function warnUnprocessedFiles(array $files): void
-    {
-        if ($this->fileTagService->haveAllProcessed(array_keys($files))) {
-            return;
-        }
-
-        foreach ($files as $fileId => $file) {
-            if (!$this->fileTagService->hasProcessed($fileId)) {
-                $this->fileIssues->reportInvalidFilename($file);
-            }
-        }
     }
 
     private function queueFile(

@@ -28,6 +28,7 @@ The live e621 API test is intentionally not part of the master run because it pe
 - `filename_parser_test.php` — filename/post-ID extraction, including regression cases such as `DateinameID10293-(1).png`
 - `e621_tag_parser_test.php` — e621 tag groups and rating parsing
 - `e6ai_tag_parser_test.php` — e6AI tag groups, franchise mapping, contributor handling, and rating parsing
+- `scan_source_folders_test.php` — report invalid filenames even when already tagged, deduplicate shared files and preserve queue behavior
 - `post_tag_job_test.php` — cached posts, new posts, processed markers and ignoring moved files
 - `api_update_job_test.php` — updates all linked files and rotates failed posts
 - `api_client_test.php` — HTTP request options, retries, e621 extended and legacy formats, exact Floofgens search results, grouped tags, expected post ID, and invalid responses, with no external requests

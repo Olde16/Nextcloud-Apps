@@ -156,7 +156,7 @@ function initializeE621TagsIssues() {
             row.insertCell().textContent = item.source === 'e6ai' ? 'Floofgens' : 'e621';
             const issue = row.insertCell();
             issue.textContent = item.reason === 'invalid_filename'
-                ? 'No recognizable post ID'
+                ? 'No recognizable post ID in filename'
                 : 'HTTP 404 · Post ' + item.post_id;
 
             if (results.has(fileId)) {

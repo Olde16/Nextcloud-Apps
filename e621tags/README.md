@@ -6,7 +6,7 @@ A Nextcloud app that automatically applies tags to files based on e621 and Floof
 
 The app looks for post IDs in filenames and processes files below the `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB` (e621) and `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB` (Floofgens) directories. New files outside these source directories are ignored.
 
-Numeric filenames (including copy suffixes such as `1028849(3).png`) and filenames with an explicit `ID` prefix may contain short post IDs. In other descriptive filenames, the app only considers numeric sequences of at least five digits, to avoid reading short numbers in artist or character names as post IDs. Rejected unprocessed files inside the source folders and confirmed HTTP 404 responses are recorded once per file in the administration page. The full Nextcloud node path and file ID appear in the list and in the initial warning. A shared file only has one entry, even if multiple users see it. Successful processing or a successful stored-post refresh resolves the relevant issues.
+Numeric filenames (including copy suffixes such as `1028849(3).png`) and filenames with an explicit `ID` prefix may contain short post IDs. In other descriptive filenames, the app only considers numeric sequences of at least five digits, to avoid reading short numbers in artist or character names as post IDs. Files with rejected filenames inside the source folders (including previously processed files) and confirmed HTTP 404 responses are recorded once per file in the administration page. The full Nextcloud node path and file ID appear in the list and in the initial warning. A shared file only has one entry, even if multiple users see it. Successful processing or a successful stored-post refresh resolves the relevant issues.
 
 API metadata is stored locally in the app database, including the available API tag groups. This allows stored post data to be reused without requesting the API again for every file operation.
 
@@ -61,7 +61,7 @@ The app provides an administration page for enabling or disabling e621 and Floof
 
 ## Files requiring attention
 
-The admin page lists files without a recognizable post ID and files associated with HTTP 404 responses as they are detected by the existing listener and background jobs. Existing historical log entries are not imported. Select individual files or use **Select all**, then confirm the move to trash.
+The admin page lists files without a recognizable post ID in the filename and files associated with HTTP 404 responses as they are detected by the existing listener and background jobs. Existing historical log entries are not imported. Select individual files or use **Select all**, then confirm the move to trash.
 
 The action requires the enabled Nextcloud trash bin and delete permission through the signed-in administrator's own source-folder mounts. The app checks that the issue and file path still match, and rechecks HTTP 404 before moving a file. It uses Nextcloud's registered trash backend, never a permanent-delete fallback. Other API failures, inaccessible or changed files, and unsuccessful trash moves keep the file. The cache's file association is removed only after a successful move; other files and stored post metadata remain intact.
 
