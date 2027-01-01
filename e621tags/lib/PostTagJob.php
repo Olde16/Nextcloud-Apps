@@ -81,7 +81,7 @@ abstract class PostTagJob extends QueuedJob
                 $rating = $storedPost['rating'] ?? null;
 
                 if ($recheck) {
-                    $changedTags = $this->postUpdater->update($storedPost, $post, $fileId);
+                    $changedTags = $this->postUpdater->update($storedPost, $post);
                     $obsoleteTags = $changedTags ?? [];
                     if ($changedTags !== null) {
                         $rating = $post['rating'] ?? null;
@@ -116,7 +116,9 @@ abstract class PostTagJob extends QueuedJob
                 $this->fileTagService->addTags($fileId, $tags);
                 $this->fileTagService->markProcessed($fileId);
             }
-            $this->fileIssues->resolveFile($fileId);
+            if (!$recheck || $this->fileIssues->matchesRevision($fileId, $revision)) {
+                $this->fileIssues->resolveFile($fileId);
+            }
 
             $this->logger->info(
                 'e621Tags: processed file ' . $fileId . ' from ' . $source . ' post ' . $postId

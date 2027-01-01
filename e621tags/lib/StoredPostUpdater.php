@@ -18,11 +18,12 @@ class StoredPostUpdater
     /**
      * Refresh a cached post and schedule updates for linked files.
      * Return null when unchanged, otherwise the obsolete API tags.
-     * A file being rechecked directly does not need another queued update.
+     * Queue all existing links, including a rechecked file, so an interrupted
+     * direct tag update does not lose the old tags after refreshing the cache.
      *
      * @return list<string>|null
      */
-    public function update(array $record, array $post, ?int $directFileId = null): ?array
+    public function update(array $record, array $post): ?array
     {
         $recordId = (int)$record['id'];
         $source = (string)$record['source'];
@@ -50,9 +51,7 @@ class StoredPostUpdater
         $obsoleteTags = array_values(array_diff($oldTags, $newTags));
 
         foreach ($this->apiDataService->getLinkedFileIds($recordId) as $fileId) {
-            if ($fileId !== $directFileId) {
-                $this->queue->addFileTagUpdate($recordId, $fileId, $obsoleteTags);
-            }
+            $this->queue->addFileTagUpdate($recordId, $fileId, $obsoleteTags);
         }
 
         return $obsoleteTags;

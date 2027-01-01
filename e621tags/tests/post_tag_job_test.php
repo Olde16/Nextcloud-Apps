@@ -287,7 +287,7 @@ namespace {
     $run->invoke($e621, ['fileId' => 13, 'postId' => 123, 'recheckRevision' => $revision]);
     if (!$database->refreshed || isset($issueRepository->issues[13]) ||
         $tags->replaced[13] !== [['fresh', 'rating:safe'], ['sample', 'series', 'rating:safe']] ||
-        $database->removedOldLinks !== [[13, 1]] || $queue->jobs !== [[1, 1, ['sample']]]) {
+        $database->removedOldLinks !== [[13, 1]] || $queue->jobs !== [[1, 1, ['sample']], [1, 13, ['sample']]]) {
         throw new RuntimeException('Recheck must verify a cached post, correct the selected file and retain other updates.');
     }
 
