@@ -23,6 +23,8 @@ Upgrading from an earlier version transfers pending jobs to the new class names 
 
 ### e621
 
+The app requests the current extended API format (`mode=extended`) to retain categorised tags and also accepts the legacy wrapped post response.
+
 The app can import the following tag groups:
 
 - General

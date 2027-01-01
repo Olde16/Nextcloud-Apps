@@ -10,7 +10,7 @@ use RuntimeException;
 
 class ApiClient
 {
-    private const USER_AGENT = 'Nextcloud-e621Tags/2.0.1';
+    private const USER_AGENT = 'Nextcloud-e621Tags/2.0.2';
     private const MAX_ATTEMPTS = 4;
 
     public function __construct(
@@ -39,7 +39,7 @@ class ApiClient
         $label = $source === 'e6ai' ? 'Floofgens' : 'e621';
         $query = $source === 'e6ai'
             ? ['tags' => 'id:' . $postId . ' status:any', 'limit' => 1]
-            : [];
+            : ['mode' => 'extended'];
 
         if ($postId <= 0) {
             throw new RuntimeException('Invalid post ID.');
@@ -97,7 +97,7 @@ class ApiClient
             }
 
             if ($status !== 200) {
-                $message = $label . ' returned HTTP ' . $status . '.';
+                $message = $label . ' returned HTTP ' . $status . ' for post ' . $postId . '.';
 
                 if ($source === 'e6ai' && in_array($status, [401, 403], true)) {
                     $message .= ' Check the Floofgens account and API key.';
@@ -107,18 +107,23 @@ class ApiClient
             }
 
             $data = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            // e621's extended API returns a bare post; older servers wrap it in "post".
             $post = $source === 'e6ai'
                 ? $this->getFloofgensPost($data)
-                : ($data['post'] ?? null);
+                : (is_array($data) ? ($data['post'] ?? $data) : null);
 
-            if (
-                !is_array($post) ||
-                !isset($post['tags']) ||
-                !is_array($post['tags']) ||
-                (!is_int($post['id'] ?? null) && !is_string($post['id'] ?? null)) ||
-                (string)$post['id'] !== (string)$postId
-            ) {
-                throw new RuntimeException($label . ' returned invalid or mismatched post data.');
+            if (!is_array($post)) {
+                throw new RuntimeException($label . ' returned no single post object for post ' . $postId . '.');
+            }
+
+            $id = $post['id'] ?? null;
+
+            if ((!is_int($id) && !is_string($id)) || (string)$id !== (string)$postId) {
+                throw new RuntimeException($label . ' returned a missing or mismatched ID for post ' . $postId . '.');
+            }
+
+            if (!$this->hasGroupedTags($post['tags'] ?? null)) {
+                throw new RuntimeException($label . ' returned missing or malformed tag groups for post ' . $postId . '.');
             }
 
             $this->rateLimiter->success($source);
@@ -146,6 +151,31 @@ class ApiClient
         }
 
         return is_array($posts[0]) ? $posts[0] : null;
+    }
+
+    /**
+     * The database requires named tag groups, not the flat tag list of e621's
+     * basic API. Reject malformed groups before saving or replacing stored tags.
+     */
+    private function hasGroupedTags(mixed $tags): bool
+    {
+        if (!is_array($tags) || array_is_list($tags)) {
+            return false;
+        }
+
+        foreach ($tags as $group => $values) {
+            if (!is_string($group) || !is_array($values) || !array_is_list($values)) {
+                return false;
+            }
+
+            foreach ($values as $tag) {
+                if (!is_string($tag)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private function getRetryAfterSeconds(string $header): ?int

@@ -30,7 +30,7 @@ The live e621 API test is intentionally not part of the master run because it pe
 - `e6ai_tag_parser_test.php` — e6AI tag groups, franchise mapping, contributor handling, and rating parsing
 - `post_tag_job_test.php` — cached posts, new posts, processed markers and ignoring moved files
 - `api_update_job_test.php` — updates all linked files and rotates failed posts
-- `api_client_test.php` — HTTP request options, retries, exact Floofgens search result formats, expected post ID, and invalid responses, with no external requests
+- `api_client_test.php` — HTTP request options, retries, e621 extended and legacy formats, exact Floofgens search results, grouped tags, expected post ID, and invalid responses, with no external requests
 - `file_tag_service_test.php` — preserving unrelated tags, removing only obsolete API tags, protected tags, and marker lookups
 - `api_rate_limiter_test.php` — shared rate-limit state, backoff, cap, and recovery
 - `settings_controller_test.php` — keep, replace, and explicitly clear saved tokens
@@ -49,4 +49,4 @@ The configuration and database integration tests must be run only in a dedicated
 
 ## e621 API test
 
-`e621_api_test.php` performs a real request to e621 and passes the returned metadata through the e621 tag parser. It uses the paths and environment of the development Nextcloud installation and may require adjustment for other environments.
+`e621_api_test.php` performs a real request to e621 and passes the returned metadata through the e621 tag parser. Run it with a post ID as an argument, using the PHP environment of a dedicated Nextcloud test installation: `php tests/e621_api_test.php <post-id>`. It uses the installation's saved e621 credentials.
