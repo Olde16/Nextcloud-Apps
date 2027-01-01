@@ -59,11 +59,7 @@ class TagSelection
     public function isSourceEnabled(
         string $source,
     ): bool {
-        return match ($source) {
-            'e621' => $this->config->isE621Enabled(),
-            'e6ai' => $this->config->isE6aiEnabled(),
-            default => false,
-        };
+        return $this->config->isSourceEnabled($source);
     }
 
     private function isNormalGroupEnabled(

@@ -16,25 +16,27 @@ class Queue
     ) {
     }
 
-    public function addE621(int $fileId): void
+    /** Return true only if a new source job was queued. */
+    public function addSourceFile(string $source, int $fileId): bool
     {
-        $this->addPostJob($fileId, TagFromE621::class, $this->config->isE621Enabled());
-    }
-
-    public function addE6ai(int $fileId): void
-    {
-        $this->addPostJob($fileId, TagFromFloofgens::class, $this->config->isE6aiEnabled());
-    }
-
-    private function addPostJob(int $fileId, string $jobClass, bool $enabled): void
-    {
-        if (!$enabled || $fileId <= 0) {
-            return;
+        if ($fileId <= 0 || !$this->config->isSourceEnabled($source)) {
+            return false;
         }
 
-        $this->jobList->add($jobClass, ['fileId' => $fileId]);
+        $jobClass = match ($source) {
+            'e621' => TagFromE621::class,
+            'e6ai' => TagFromFloofgens::class,
+        };
+        $arguments = ['fileId' => $fileId];
 
-        $this->logger->info('e621Tags: queued ' . $jobClass . ' for file ' . $fileId);
+        if ($this->jobList->has($jobClass, $arguments)) {
+            return false;
+        }
+
+        $this->jobList->add($jobClass, $arguments);
+        $this->logger->info('e621Tags: queued ' . $source . ' file ' . $fileId);
+
+        return true;
     }
 
     public function addFileTagUpdate(

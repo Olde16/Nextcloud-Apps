@@ -75,7 +75,7 @@ namespace OCA\E621Tags {
     class FileIssueService {
         public array $missing = [];
         public array $resolved = [];
-        public function reportMissingStoredPost(string $source, int $postId, array $fileIds): void {
+        public function reportMissingPost(string $source, int $postId, array $fileIds): void {
             $this->missing[] = [$source, $postId, $fileIds];
         }
         public function resolvePosts(array $posts): void {
@@ -94,6 +94,7 @@ namespace OCA\E621Tags {
 namespace {
     require_once __DIR__ . '/../lib/Config.php';
     require_once __DIR__ . '/../lib/TagSelection.php';
+    require_once __DIR__ . '/../lib/PostLookupService.php';
     require_once __DIR__ . '/../lib/RefreshStoredPosts.php';
     require_once __DIR__ . '/../lib/PostNotFoundException.php';
 
@@ -103,6 +104,7 @@ namespace {
     use OCA\E621Tags\E621Service;
     use OCA\E621Tags\E6aiService;
     use OCA\E621Tags\Queue;
+    use OCA\E621Tags\PostLookupService;
     use OCA\E621Tags\TagSelection;
     use OCA\E621Tags\FileIssueService;
 
@@ -123,8 +125,7 @@ namespace {
             public function warning(string $message): void {}
         },
         $database,
-        new E621Service(),
-        new E6aiService(),
+        new PostLookupService(new E621Service(), new E6aiService()),
         $config,
         $queue,
         new TagSelection($config),

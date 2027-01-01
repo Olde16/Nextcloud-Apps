@@ -12,6 +12,7 @@ use OCP\App\IAppManager;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\IDBConnection;
 use OCP\IUserSession;
 use OCP\Lock\ILockingProvider;
 use OCP\Server;
@@ -26,10 +27,10 @@ class IssueTrashService
         private IUserSession $userSession,
         private IAppManager $appManager,
         private FilenameParser $parser,
-        private E621Service $e621Service,
-        private E6aiService $e6aiService,
+        private PostLookupService $postLookup,
         private LoggerInterface $logger,
         private IEventDispatcher $events,
+        private IDBConnection $db,
     ) {
     }
 
@@ -84,11 +85,7 @@ class IssueTrashService
 
                 // A former 404 is not proof that the post is still unavailable.
                 try {
-                    match ($issue['source']) {
-                        'e621' => $this->e621Service->getPost($postId),
-                        'e6ai' => $this->e6aiService->getPost($postId),
-                        default => throw new \RuntimeException('Unsupported source.'),
-                    };
+                    $this->postLookup->getPost($issue['source'], $postId);
                     $this->repository->clearPostFailures($issue['source'], [$postId]);
 
                     return 'resolved';
@@ -97,21 +94,14 @@ class IssueTrashService
                 } catch (\Throwable) {
                     return 'verification_failed';
                 }
-
-                // The recheck can take time, so resolve the original file again.
-                $file = $this->findFile($issue);
-                $current = $this->repository->find($fileId);
-
-                if ($file === null || !$file->isDeletable() || $current === null ||
-                    !hash_equals(FileIssueRepository::revision($current), $revision)) {
-                    return 'changed';
-                }
             } else {
                 return 'changed';
             }
 
-            if (!$this->moveFile($file)) {
-                return 'trash_unavailable';
+            $status = $this->moveFile($file, $issue, $revision);
+
+            if ($status !== 'moved') {
+                return $status;
             }
         } catch (\Throwable $e) {
             $this->logger->error('e621Tags: trash move failed for file ' . $fileId, [
@@ -124,8 +114,7 @@ class IssueTrashService
 
         // Only clean up our own link and issue once Nextcloud confirms the move.
         try {
-            $this->apiDataService->unlinkFile($fileId);
-            $this->repository->remove($fileId);
+            $this->cleanUpMovedFile($fileId);
         } catch (\Throwable $e) {
             $this->logger->error('e621Tags: file moved to trash but issue cleanup failed for file ' . $fileId, [
                 'app' => 'e621tags',
@@ -140,11 +129,11 @@ class IssueTrashService
         return 'moved';
     }
 
-    private function moveFile(File $file): bool
+    private function moveFile(File $file, array $issue, string $revision): string
     {
         // Respect Nextcloud's trash opt-out event and avoid in-progress uploads.
         if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'part') {
-            return false;
+            return 'trash_unavailable';
         }
 
         $event = new MoveToTrashEvent($file);
@@ -152,16 +141,55 @@ class IssueTrashService
         $this->events->dispatch('OCA\\Files_Trashbin::moveToTrash', $event);
 
         if (!$event->shouldMoveToTrashBin()) {
-            return false;
+            return 'trash_unavailable';
         }
 
         $trashManager = Server::get(ITrashManager::class);
         $file->lock(ILockingProvider::LOCK_EXCLUSIVE);
 
         try {
-            return $trashManager->moveToTrash($file->getStorage(), $file->getInternalPath());
+            // The API check and trash events may have taken time. Revalidate
+            // the selected issue and the administrator's file under the lock.
+            $current = $this->repository->find((int)$issue['file_id']);
+            $currentFile = $this->findFile($issue);
+
+            if ($current === null ||
+                !hash_equals(FileIssueRepository::revision($current), $revision) ||
+                $currentFile === null || !$currentFile->isDeletable() ||
+                $currentFile->getPath() !== $file->getPath()) {
+                return 'changed';
+            }
+
+            if (!$this->isTrashEnabled()) {
+                return 'trash_disabled';
+            }
+
+            return $trashManager->moveToTrash($currentFile->getStorage(), $currentFile->getInternalPath())
+                ? 'moved'
+                : 'trash_unavailable';
         } finally {
-            $file->unlock(ILockingProvider::LOCK_EXCLUSIVE);
+            try {
+                $file->unlock(ILockingProvider::LOCK_EXCLUSIVE);
+            } catch (\Throwable $e) {
+                $this->logger->warning('e621Tags: could not release trash file lock', [
+                    'app' => 'e621tags',
+                    'exception' => $e,
+                ]);
+            }
+        }
+    }
+
+    private function cleanUpMovedFile(int $fileId): void
+    {
+        $this->db->beginTransaction();
+
+        try {
+            $this->apiDataService->unlinkFile($fileId);
+            $this->repository->remove($fileId);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
         }
     }
 

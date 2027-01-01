@@ -6,7 +6,6 @@ namespace OCA\E621Tags;
 
 use OCA\E621Tags\Db\FileIssueRepository;
 use OCP\Files\File;
-use OCP\Files\IRootFolder;
 use Psr\Log\LoggerInterface;
 
 class FileIssueService
@@ -14,7 +13,7 @@ class FileIssueService
     public function __construct(
         private FileIssueRepository $repository,
         private FilenameParser $parser,
-        private IRootFolder $rootFolder,
+        private SourceFiles $sourceFiles,
         private LoggerInterface $logger,
     ) {
     }
@@ -35,22 +34,14 @@ class FileIssueService
         $this->report($file, FileIssueRepository::INVALID_FILENAME, null);
     }
 
-    public function reportNotFound(File $file, int $postId): void
-    {
-        $this->report($file, FileIssueRepository::NOT_FOUND, $postId);
-    }
-
     /** @param list<int> $fileIds */
-    public function reportMissingStoredPost(string $source, int $postId, array $fileIds): void
+    public function reportMissingPost(string $source, int $postId, array $fileIds): void
     {
         foreach ($fileIds as $fileId) {
-            foreach ($this->rootFolder->getById($fileId) as $file) {
-                if ($file instanceof File &&
-                    SourcePaths::getSource($file->getPath()) === $source &&
-                    $this->parser->extractPostId($file->getName()) === $postId) {
-                    $this->reportNotFound($file, $postId);
-                    break;
-                }
+            $file = $this->sourceFiles->find($fileId, $source, $postId);
+
+            if ($file !== null) {
+                $this->report($file, FileIssueRepository::NOT_FOUND, $postId);
             }
         }
     }
@@ -83,7 +74,7 @@ class FileIssueService
             ? 'without a valid post ID'
             : 'with HTTP 404 for post ' . $postId;
 
-        $this->logger->warning(
+        $this->logger->info(
             'e621Tags: ignored file ' . $file->getId() . ' ' . $description . ': "' . $path . '"',
             ['app' => 'e621tags'],
         );

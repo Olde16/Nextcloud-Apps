@@ -52,14 +52,6 @@ class FileCreatedListener implements IEventListener
             ' in file ' . $node->getId()
         );
 
-        if ($source === 'e621') {
-            $this->queue->addE621($node->getId());
-
-            return;
-        }
-
-        if ($source === 'e6ai') {
-            $this->queue->addE6ai($node->getId());
-        }
+        $this->queue->addSourceFile($source, $node->getId());
     }
 }

@@ -12,6 +12,7 @@ namespace OCP\BackgroundJob {
     interface IJobList
     {
         public function add(string $jobClass, array $arguments = []): void;
+        public function has(string $jobClass, array $arguments): bool;
     }
 }
 
@@ -63,6 +64,11 @@ namespace OCA\E621Tags\Tests {
         /** @var list<array{jobClass: string, arguments: array<string, int>}> */
         public array $jobs = [];
 
+        public function has(string $jobClass, array $arguments): bool
+        {
+            return in_array(['jobClass' => $jobClass, 'arguments' => $arguments], $this->jobs, true);
+        }
+
         public function add(string $jobClass, array $arguments = []): void
         {
             $this->jobs[] = [
@@ -86,7 +92,7 @@ namespace {
     $config = new TestConfig();
     $queue = new Queue($jobs, $config, new TestLogger());
 
-    $queue->addE621(101);
+    $queue->addSourceFile('e621', 101);
 
     if (
         count($jobs->jobs) !== 1 ||
@@ -98,9 +104,14 @@ namespace {
     }
 
     echo "[PASS] Enabled e621 queueing\n";
+    if ($queue->addSourceFile('e621', 101) || $queue->addSourceFile('unknown', 101) ||
+        $queue->addSourceFile('e621', 0) || count($jobs->jobs) !== 1) {
+        throw new RuntimeException('Duplicate, unknown or invalid source jobs must not increase the queue.');
+    }
+    echo "[PASS] Duplicate, unknown and invalid source jobs are rejected\n";
 
     $config->e621Enabled = false;
-    $queue->addE621(102);
+    $queue->addSourceFile('e621', 102);
 
     if (count($jobs->jobs) !== 1) {
         echo "[FAIL] Disabled e621 source should not queue a job\n";
@@ -110,7 +121,7 @@ namespace {
     echo "[PASS] Disabled e621 queueing\n";
 
     $config->e6aiEnabled = true;
-    $queue->addE6ai(201);
+    $queue->addSourceFile('e6ai', 201);
 
     if (
         count($jobs->jobs) !== 2 ||
@@ -124,7 +135,7 @@ namespace {
     echo "[PASS] Enabled e6AI queueing\n";
 
     $config->e6aiEnabled = false;
-    $queue->addE6ai(202);
+    $queue->addSourceFile('e6ai', 202);
 
     if (count($jobs->jobs) !== 2) {
         echo "[FAIL] Disabled e6AI source should not queue a job\n";

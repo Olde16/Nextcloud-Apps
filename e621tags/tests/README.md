@@ -29,16 +29,16 @@ The live e621 API test is intentionally not part of the master run because it pe
 - `e621_tag_parser_test.php` — e621 tag groups and rating parsing
 - `e6ai_tag_parser_test.php` — e6AI tag groups, franchise mapping, contributor handling, and rating parsing
 - `scan_source_folders_test.php` — report invalid filenames even when already tagged, deduplicate shared files and preserve queue behavior
-- `post_tag_job_test.php` — cached posts, new posts, processed markers and ignoring moved files
+- `post_tag_job_test.php` — cached posts, new posts, processed markers, Info-level issue logging, and source/filename validation during refresh
 - `api_update_job_test.php` — updates all linked files and rotates failed posts
 - `api_client_test.php` — HTTP request options, retries, e621 extended and legacy formats, exact Floofgens search results, grouped tags, expected post ID, and invalid responses, with no external requests
 - `file_tag_service_test.php` — preserving unrelated tags, removing only obsolete API tags, protected tags, and marker lookups
 - `api_rate_limiter_test.php` — shared rate-limit state, backoff, cap, and recovery
 - `settings_controller_test.php` — keep, replace, and explicitly clear saved tokens
 - `config_test.php` — configuration getters and batch-size limits
-- `queue_test.php` — queue behavior for enabled/disabled sources and file tag updates
+- `queue_test.php` — queue behavior for enabled/disabled sources, duplicate prevention, and file tag updates
 - `job_rename_test.php` — migration of old job names, preserving arguments and preventing duplicates
-- `issue_trash_test.php` — unchanged selections, permissions, source scope, trash-only behavior, and confirmation of HTTP 404 before moving files
+- `issue_trash_test.php` — unchanged selections, permissions, source scope, trash-only behavior, and confirmation of HTTP 404 before moving files, final revalidation, and transactional cleanup
 - `issue_db_test.php` — real Nextcloud database integration for issue deduplication, selection revisions and resolved posts
 - `file_tag_update_test.php` — shared tag selection, configuration filtering, rating handling, and e6AI group mapping
 - `db_test.php` — basic database write/read integration test
