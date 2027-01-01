@@ -30,6 +30,7 @@ namespace Psr\Log {
     interface LoggerInterface {
         public function info(string $message): void;
         public function error(string $message, array $context = []): void;
+        public function warning(string $message): void;
     }
 }
 namespace OCA\E621Tags\Db {
@@ -102,18 +103,24 @@ namespace {
                 1 => [new File($root . 'TWS_DB/123.jpg')],
                 2 => [new File($root . 'TWS_AI_DB/456.jpg')],
                 3 => [new File($root . 'sorted/789.jpg')],
+                4 => [new File($root . 'TWS_DB/character_name-3.jpg')],
+                5 => [new File($root . 'sorted/character_name-3.jpg')],
+                6 => [new File($root . 'TWS_AI_DB/artist3d.jpg')],
                 default => [],
             };
         }
     };
     $database = new ApiDataService();
     $tags = new FileTagService();
+    $logger = new class implements \Psr\Log\LoggerInterface {
+        public array $warnings = [];
+        public function info(string $message): void {}
+        public function error(string $message, array $context = []): void {}
+        public function warning(string $message): void { $this->warnings[] = $message; }
+    };
     $dependencies = [
         new class implements \OCP\AppFramework\Utility\ITimeFactory {},
-        new class implements \Psr\Log\LoggerInterface {
-            public function info(string $message): void {}
-            public function error(string $message, array $context = []): void {}
-        },
+        $logger,
         $folder, $tags, new FilenameParser(), new E621Service(), new E6aiService(),
         $database, new TagSelection($config),
     ];
@@ -126,6 +133,9 @@ namespace {
     $run->invoke($e621, ['fileId' => 3]);
     $run->invoke($e621, ['fileId' => 2]);
     $run->invoke($e621, ['fileId' => 1]);
+    $run->invoke($e621, ['fileId' => 4]);
+    $run->invoke($e621, ['fileId' => 5]);
+    $run->invoke($e6ai, ['fileId' => 6]);
 
     if ($tags->applied !== [
         1 => ['sample', 'rating:safe'],
@@ -134,6 +144,16 @@ namespace {
         throw new RuntimeException('Unexpected tagging of cached, new, moved or already processed files.');
     }
 
+    $expectedWarnings = [
+        'e621Tags: ignored file without a valid post ID: "/test/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB/character_name-3.jpg"',
+        'e621Tags: ignored file without a valid post ID: "/test/files/Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB/artist3d.jpg"',
+    ];
+
+    if ($logger->warnings !== $expectedWarnings) {
+        throw new RuntimeException('Invalid files inside the source folders must warn with their complete paths; unrelated paths must stay silent.');
+    }
+
     echo "[PASS] Cached and new posts are tagged once; other paths are ignored\n";
+    echo "[PASS] Rejected files in both source folders produce full-path warnings; other paths stay silent\n";
     echo "Post tag job test: OK\n";
 }

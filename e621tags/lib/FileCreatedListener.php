@@ -41,9 +41,7 @@ class FileCreatedListener implements IEventListener
             return;
         }
 
-        $postId = $this->filenameParser->extractPostId(
-            $node->getName()
-        );
+        $postId = $this->filenameParser->extractPostIdFromFile($node, $this->logger);
 
         if ($postId === null) {
             return;

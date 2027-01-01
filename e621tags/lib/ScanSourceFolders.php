@@ -167,7 +167,7 @@ class ScanSourceFolders extends TimedJob
             $candidates = [];
 
             foreach ($nodes as $index => $node) {
-                if ($node instanceof File && $this->filenameParser->extractPostId($node->getName()) !== null) {
+                if ($node instanceof File && $this->filenameParser->extractPostIdFromFile($node, $this->logger) !== null) {
                     $candidates[$index] = $node->getId();
                 }
             }

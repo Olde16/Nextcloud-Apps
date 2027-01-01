@@ -6,7 +6,7 @@ A Nextcloud app that automatically applies tags to files based on e621 and Floof
 
 The app looks for post IDs in filenames and processes files below the `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_DB` (e621) and `Gemeinsame Daten/Furry/Artwork/Unsortiert/TWS_AI_DB` (Floofgens) directories. New files outside these source directories are ignored.
 
-Numeric filenames (including copy suffixes such as `1028849(3).png`) and filenames with an explicit `ID` prefix may contain short post IDs. In other descriptive filenames, the app only considers numeric sequences of at least five digits, to avoid reading short numbers in artist or character names as post IDs.
+Numeric filenames (including copy suffixes such as `1028849(3).png`) and filenames with an explicit `ID` prefix may contain short post IDs. In other descriptive filenames, the app only considers numeric sequences of at least five digits, to avoid reading short numbers in artist or character names as post IDs. Rejected filenames inside the source folders are logged as warnings with their full Nextcloud node paths and remain unprocessed. A later scan can report them again until the filename is corrected or the file is moved.
 
 API metadata is stored locally in the app database, including the available API tag groups. This allows stored post data to be reused without requesting the API again for every file operation.
 
